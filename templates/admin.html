@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý mã QR — AutoCVAT</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+<style>
+  .wrap { max-width: 920px; }
+  .admin-grid { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
+  .stack > * + * { margin-top: 14px; }
+  .label { font-size: 12px; color: var(--muted); font-weight: 800; margin-bottom: 6px; display: block; }
+  .toggle-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; font-size: 15px; font-weight: 800; }
+  .toggle-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .switch {
+    appearance: none; flex: none; width: 52px; height: 30px; margin: 0; padding: 3px;
+    border: 2px solid #111827; border-radius: 16px; background: #cbd5e1; cursor: pointer;
+  }
+  .switch::before { content: ''; display: block; width: 20px; height: 20px; border-radius: 50%; background: #111827; transition: transform 120ms ease; }
+  .switch:checked { background: var(--yellow); }
+  .switch:checked::before { transform: translateX(22px); }
+  .switch:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+  .input {
+    width: 100%; font: inherit; font-size: 15px; font-weight: 800; padding: 8px 10px;
+    border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink); background: #fff;
+  }
+  .input:focus { outline: none; background: var(--cream); }
+  .row { display: flex; gap: 8px; align-items: stretch; }
+  .row > .input { flex: 1; }
+  .quick { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink); overflow: hidden; }
+  .seg label { text-align: center; padding: 7px 6px; font-size: 12.5px; font-weight: 800; cursor: pointer; background: #fff; }
+  .seg label + label { border-left: 2px solid var(--ink); }
+  .seg input { position: absolute; opacity: 0; pointer-events: none; }
+  .seg input:checked + span { display: block; }
+  .seg label:has(input:checked) { background: var(--yellow); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+  .kpi { background: #fff; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink); padding: 8px 10px; }
+  .kpi b { display: block; font-size: 22px; font-weight: 800; }
+  .kpi span { font-size: 11px; color: var(--muted-2); font-weight: 800; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1.5px solid #e2e8f0; vertical-align: top; }
+  th { font-size: 11px; color: var(--muted-2); text-transform: uppercase; letter-spacing: .4px; border-bottom: 2px solid var(--ink); }
+  td.ua { color: var(--muted-2); font-size: 11px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tag { display: inline-block; padding: 1px 7px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 11px; font-weight: 800; }
+  .tag.ok { background: #d1fae5; } .tag.closed { background: #e2e8f0; } .tag.full, .tag.invalid { background: #fee2e2; }
+  .log-wrap { max-height: 360px; overflow: auto; }
+  .url-box { font-size: 11.5px; word-break: break-all; color: var(--muted); margin-top: 10px; }
+  .toast {
+    position: fixed; right: 18px; bottom: 18px; z-index: 10;
+    background: var(--navy); color: var(--yellow); border: 2px solid var(--ink); border-radius: 4px; box-shadow: 3px 3px 0 var(--ink);
+    padding: 9px 14px; font-size: 13px; font-weight: 800; opacity: 0; transform: translateY(8px); transition: all .2s;
+  }
+  .toast.show { opacity: 1; transform: none; }
+  #login { max-width: 380px; margin: 40px auto; }
+  @media (max-width: 760px) { .admin-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="header">
+    <a class="brand" href="/">
+      <img src="/static/logo.png" alt="logo">
+      <div class="title-group">
+        <span class="title">Team A-005</span>
+        <span class="subtitle">Quản lý mã QR • AutoCVAT</span>
+      </div>
+    </a>
+    <nav class="nav">
+      <a class="btn btn-secondary btn-sm" href="/" target="_blank">Xem landing page</a>
+      <button class="btn btn-secondary btn-sm" id="btn-logout" hidden>Đăng xuất</button>
+    </nav>
+  </header>
+
+  <div class="motto-banner">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+    <span>An toàn để sản xuất • Sản xuất phải an toàn</span>
+  </div>
+
+  <!-- LOGIN -->
+  <form class="card" id="login" hidden>
+    <span class="label">Admin key (in ra cửa sổ server khi khởi động)</span>
+    <div class="row">
+      <input class="input" id="key" type="password" autocomplete="current-password" placeholder="Nhập admin key">
+      <button class="btn btn-primary" type="submit">Vào</button>
+    </div>
+    <div id="login-err" style="color: var(--red); font-size: 12px; margin-top: 8px;"></div>
+  </form>
+
+  <!-- PANEL -->
+  <div id="panel" hidden>
+    <div class="admin-grid">
+      <aside class="stack">
+        <div class="card qr-card">
+          <div class="card-head">
+            <span style="color: var(--muted)">Mã QR hiện tại</span>
+            <span style="display:flex;align-items:center;gap:6px"><span class="status-dot" id="dot"></span><span id="state-text">…</span></span>
+          </div>
+          <div class="qr-frame" id="qr-frame">
+            <img id="qr-img" src="/qr.svg" alt="Mã QR" width="260" height="260">
+            <div class="qr-overlay"><span class="stamp" id="stamp">ĐÃ ĐÓNG</span></div>
+          </div>
+          <div class="url-box">QR → <span id="scan-url">…</span><br>Chuyển tới → <span id="target-url">…</span></div>
+          <div style="display:grid;gap:8px;margin-top:12px">
+            <a class="btn btn-secondary btn-block btn-sm" href="/qr.svg?dl=1">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Tải QR (SVG) để in
+            </a>
+            <button class="btn btn-danger btn-block btn-sm" id="btn-rotate">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Đổi mã QR mới (vô hiệu mã cũ)
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <main class="stack">
+        <div class="card">
+          <label class="toggle-row" for="enabled">
+            <span>Cho phép quét mã QR<small id="enabled-hint">…</small></span>
+            <input id="enabled" class="switch" type="checkbox" role="switch">
+          </label>
+        </div>
+
+        <div class="card">
+          <span class="label">Giới hạn số người quét (0 = không giới hạn)</span>
+          <form class="row" id="limit-form">
+            <input class="input" id="limit" type="number" min="0" step="1" inputmode="numeric">
+            <button class="btn btn-primary" type="submit">Lưu</button>
+          </form>
+          <div class="quick">
+            <button class="btn btn-secondary btn-sm" data-add="10">+10</button>
+            <button class="btn btn-secondary btn-sm" data-add="50">+50</button>
+            <button class="btn btn-secondary btn-sm" data-set="used">Khoá ở mức hiện tại</button>
+            <button class="btn btn-secondary btn-sm" data-set="0">Không giới hạn</button>
+          </div>
+
+          <span class="label" style="margin-top:16px">Cách đếm lượt</span>
+          <div class="seg">
+            <label><input type="radio" name="mode" value="device"> Mỗi thiết bị 1 lượt</label>
+            <label><input type="radio" name="mode" value="scan"> Mỗi lần quét 1 lượt</label>
+          </div>
+
+          <div class="meter"><i id="meter"></i></div>
+          <div class="meter-label"><span id="used-text">—</span><span id="remain-text">—</span></div>
+        </div>
+
+        <div class="kpis">
+          <div class="kpi"><b id="k-devices">0</b><span>thiết bị đã vào</span></div>
+          <div class="kpi"><b id="k-scans">0</b><span>lượt được tính</span></div>
+          <div class="kpi"><b id="k-denied">0</b><span>lượt bị chặn</span></div>
+          <div class="kpi"><b id="k-remain">∞</b><span>lượt còn lại</span></div>
+        </div>
+
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:14px;font-weight:800">Nhật ký quét gần đây</span>
+            <button class="btn btn-danger btn-sm" id="btn-reset">Đặt lại bộ đếm</button>
+          </div>
+          <div class="log-wrap">
+            <table>
+              <thead><tr><th>Thời gian</th><th>Kết quả</th><th>Thiết bị</th><th>Trình duyệt</th></tr></thead>
+              <tbody id="log"><tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <footer class="footer-bar">
+    <span class="badge-version">QR Admin</span>
+    <span>Team A-005 CVAT Engine</span>
+  </footer>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const KEY_STORE = 'autocvat_qr_admin_key';
+  let key = sessionStorage.getItem(KEY_STORE) || '';
+  let current = null;
+  const RESULT = { ok: 'Thành công', closed: 'QR đóng', full: 'Hết lượt', invalid: 'Mã cũ' };
+
+  function toast(msg) {
+    const t = $('toast'); t.textContent = msg; t.classList.add('show');
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove('show'), 1800);
+  }
+  async function api(path, body) {
+    const opt = { headers: { 'X-Admin-Key': key }, cache: 'no-store' };
+    if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+    const r = await fetch(path, opt);
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    return data;
+  }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+  function paint(s) {
+    current = s;
+    const map = { open: ['online', 'Đang mở'], full: ['offline', 'Hết lượt'], closed: ['offline', 'Đã đóng'] };
+    $('dot').className = 'status-dot ' + map[s.state][0];
+    $('state-text').textContent = map[s.state][1];
+    $('qr-frame').classList.toggle('is-off', s.state !== 'open');
+    $('stamp').textContent = s.state === 'full' ? 'HẾT LƯỢT' : 'ĐÃ ĐÓNG';
+    $('enabled').checked = s.enabled;
+    $('enabled-hint').textContent = s.enabled
+      ? 'Đang bật — quét sẽ chuyển tới GitHub' + (s.state === 'full' ? ' (nhưng đã hết lượt)' : '')
+      : 'Đang tắt — quét sẽ thấy trang "Mã QR đang tạm đóng"';
+    if (document.activeElement !== $('limit')) $('limit').value = s.limit;
+    document.querySelectorAll('input[name=mode]').forEach(r => r.checked = r.value === s.count_mode);
+    const unit = s.count_mode === 'device' ? 'thiết bị' : 'lượt';
+    $('used-text').textContent = s.limit ? `${s.used} / ${s.limit} ${unit}` : `${s.used} ${unit}`;
+    $('remain-text').textContent = s.limit ? `Còn ${s.remaining}` : 'Không giới hạn';
+    $('meter').style.width = s.limit ? Math.min(100, s.used / s.limit * 100) + '%' : '100%';
+    $('scan-url').textContent = s.scan_url;
+    $('target-url').textContent = s.target_url;
+    $('k-devices').textContent = s.devices;
+    $('k-scans').textContent = s.scan_total;
+    $('k-denied').textContent = s.denied_total;
+    $('k-remain').textContent = s.limit ? s.remaining : '∞';
+    $('log').innerHTML = s.log.length ? s.log.map(l =>
+      `<tr><td>${esc(l.t)}</td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td><code>${esc(l.device)}</code></td><td class="ua" title="${esc(l.ua)}">${esc(l.ua)}</td></tr>`
+    ).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
+  }
+
+  async function refresh() { try { paint(await api('/api/admin/state')); } catch (e) { /* bỏ qua */ } }
+  async function update(body, msg) {
+    try { await api('/api/admin/state', body); await refresh(); toast(msg); }
+    catch (e) { toast('Lỗi: ' + e.message); refresh(); }
+  }
+
+  function showPanel(on) { $('panel').hidden = !on; $('login').hidden = on; $('btn-logout').hidden = !on; }
+  function logout() { key = ''; sessionStorage.removeItem(KEY_STORE); showPanel(false); }
+
+  $('login').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    key = $('key').value.trim();
+    try { paint(await api('/api/admin/state')); sessionStorage.setItem(KEY_STORE, key); showPanel(true); $('login-err').textContent = ''; }
+    catch { $('login-err').textContent = 'Admin key không đúng.'; showPanel(false); }
+  });
+  $('btn-logout').onclick = logout;
+
+  $('enabled').addEventListener('change', (e) =>
+    update({ enabled: e.target.checked }, e.target.checked ? 'Đã MỞ mã QR' : 'Đã ĐÓNG mã QR'));
+  $('limit-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = parseInt($('limit').value, 10);
+    if (isNaN(v) || v < 0) return toast('Giới hạn phải là số ≥ 0');
+    $('limit').blur();
+    update({ limit: v }, v ? `Giới hạn: ${v} lượt` : 'Đã bỏ giới hạn');
+  });
+  document.querySelectorAll('[data-add]').forEach(b => b.onclick = () => {
+    const base = current && current.limit ? current.limit : (current ? current.used : 0);
+    const v = base + Number(b.dataset.add);
+    update({ limit: v }, `Giới hạn: ${v} lượt`);
+  });
+  document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => {
+    const v = b.dataset.set === 'used' ? Math.max(current ? current.used : 0, 0) : 0;
+    if (b.dataset.set === 'used' && v === 0) return toast('Chưa có ai quét — dùng nút Tắt QR thay vì đặt 0');
+    update({ limit: v }, v ? `Giới hạn: ${v} lượt` : 'Đã bỏ giới hạn');
+  });
+  document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () =>
+    update({ count_mode: r.value }, r.value === 'device' ? 'Đếm theo thiết bị' : 'Đếm theo lần quét')));
+
+  $('btn-reset').onclick = async () => {
+    if (!confirm('Xoá toàn bộ bộ đếm và nhật ký quét?')) return;
+    try { await api('/api/admin/reset', {}); await refresh(); toast('Đã đặt lại bộ đếm'); } catch (e) { toast('Lỗi: ' + e.message); }
+  };
+  $('btn-rotate').onclick = async () => {
+    if (!confirm('Tạo mã QR mới? Mã đã in/chia sẻ trước đó sẽ không dùng được nữa.')) return;
+    try { await api('/api/admin/rotate', {}); $('qr-img').src = '/qr.svg?t=' + Date.now(); await refresh(); toast('Đã đổi mã QR mới'); } catch (e) { toast('Lỗi: ' + e.message); }
+  };
+
+  if (key) {
+    api('/api/admin/state').then(s => { paint(s); showPanel(true); }).catch(() => showPanel(false));
+  } else showPanel(false);
+  setInterval(() => { if (!$('panel').hidden) refresh(); }, 3000);
+})();
+</script>
+</body>
+</html>

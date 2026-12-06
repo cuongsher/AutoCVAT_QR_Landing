@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AutoCVAT Assistant — Team A-005 Crack The Egg</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="wrap">
+
+  <header class="header">
+    <a class="brand" href="/">
+      <img src="/static/logo.png" alt="AutoCVAT logo">
+      <div class="title-group">
+        <span class="title">Team A-005</span>
+        <span class="subtitle">Crack The Egg • 2026</span>
+      </div>
+    </a>
+    <nav class="nav">
+      <a class="btn btn-secondary btn-sm" href="#features">Tính năng</a>
+      <a class="btn btn-secondary btn-sm" href="#install">Cài đặt</a>
+      <a class="btn btn-dark btn-sm" href="#qr">Quét QR</a>
+    </nav>
+  </header>
+
+  <div class="motto-banner">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
+    <span>An toàn để sản xuất • Sản xuất phải an toàn</span>
+  </div>
+
+  <!-- HERO -->
+  <section class="hero">
+    <div>
+      <span class="chip eyebrow"><span class="status-dot online"></span> AutoCVAT Assistant <span class="badge-version">v2.17.0</span></span>
+      <h1>Gán nhãn CVAT <span class="hl">tự động</span> bằng AI, ngay trên trình duyệt.</h1>
+      <p class="lead">Trợ lý AI tích hợp thẳng vào CVAT qua Chrome Extension: phát hiện đối tượng ADAS, khung xương <code>person_vf17</code> 17 điểm và 7 vùng khuôn mặt — chạy cả CVAT Local lẫn Online.</p>
+      <div class="cta-row">
+        <a class="btn btn-primary" href="#qr">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
+          Quét QR để lấy mã nguồn
+        </a>
+        <a class="btn btn-secondary" href="#install">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+          Cài đặt trong 3 bước
+        </a>
+      </div>
+      <div class="stats">
+        <div class="stat"><b>17</b><span>khớp xương người</span></div>
+        <div class="stat"><b>7</b><span>vùng khuôn mặt</span></div>
+        <div class="stat"><b>~15ms</b><span>FaceMesh trên CPU</span></div>
+        <div class="stat"><b>MV3</b><span>Chrome Extension</span></div>
+      </div>
+    </div>
+
+    <!-- QR CARD -->
+    <div class="card qr-card" id="qr">
+      <div class="card-head">
+        <span style="color: var(--muted)">Mã nguồn trên GitHub</span>
+        <span style="display:flex;align-items:center;gap:6px">
+          <span class="status-dot" id="qr-dot"></span>
+          <span id="qr-state">Đang kiểm tra…</span>
+        </span>
+      </div>
+      <div class="qr-frame" id="qr-frame">
+        <img src="/qr.svg" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT trên GitHub" width="280" height="280">
+        <div class="qr-overlay">
+          <span class="stamp" id="qr-stamp">ĐÃ ĐÓNG</span>
+          <small id="qr-overlay-msg">Mã QR đang tạm khoá</small>
+        </div>
+      </div>
+      <div class="meter" aria-hidden="true"><i id="qr-meter"></i></div>
+      <div class="meter-label">
+        <span id="qr-used">—</span>
+        <span id="qr-remaining">—</span>
+      </div>
+      <div class="tips" style="margin-top:14px;text-align:left">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+        <div id="qr-tip">Mở camera điện thoại và quét mã để mở kho mã nguồn AutoCVAT.</div>
+      </div>
+      <div class="target">→ {{TARGET}}</div>
+    </div>
+  </section>
+
+  <!-- FEATURES -->
+  <h2 class="section-title" id="features">Tính năng nổi bật</h2>
+  <div class="grid-3">
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+      <h3>Chống lỗi Mixed Content</h3>
+      <p>Proxy qua Service Worker của extension giúp CVAT HTTPS nói chuyện với AI Server <code>127.0.0.1:5000</code> mà không bị chặn.</p>
+    </article>
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v6M8 21l4-8 4 8M6 10l6 1 6-1"/></svg></div>
+      <h3>Skeleton <code>person_vf17</code></h3>
+      <p>YOLO11 Pose phát hiện 17 khớp, ánh xạ đúng sublabel CVAT kèm cờ <code>outside</code> và preview SVG trực tiếp.</p>
+    </article>
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
+      <h3>7 vùng Face Landmarks</h3>
+      <p>MediaPipe FaceMesh trích xuất lông mày, mắt, sống mũi, môi dưới dạng polyline — chỉ ~15ms trên CPU.</p>
+    </article>
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
+      <h3>Smart Label Resolver</h3>
+      <p>Tự khớp tên nhãn không dấu, sai chính tả hay khác cách viết với nhãn trong project CVAT.</p>
+    </article>
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg></div>
+      <h3>Extension Manifest V3</h3>
+      <p>Widget tự nạp lại trên mọi tab CVAT — nhấn F5 cũng không mất, bật/tắt chỉ bằng một công tắc.</p>
+    </article>
+    <article class="card feature">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <h3>Zero-Reload Injection</h3>
+      <p>Đẩy nhãn thẳng vào bộ nhớ CVAT, hiển thị tức thì mà không cần tải lại trang annotation.</p>
+    </article>
+  </div>
+
+  <!-- INSTALL -->
+  <h2 class="section-title" id="install">Cài đặt trong 3 bước</h2>
+  <div class="steps">
+    <div class="card step">
+      <h3>Chuẩn bị Python</h3>
+      <p>Cài Python 3.10+ và tick <b>Add Python to PATH</b>. Clone kho mã nguồn từ mã QR bên trên.</p>
+    </div>
+    <div class="card step">
+      <h3>Cài đặt 1-click</h3>
+      <p>Chạy <code>Install_AutoCVAT.bat</code> để tạo môi trường, tải model và khởi động AI Server.</p>
+    </div>
+    <div class="card step">
+      <h3>Nạp Extension</h3>
+      <p>Mở <code>chrome://extensions</code>, bật Developer mode, <b>Load unpacked</b> thư mục <code>AutoCVAT_Extension</code>.</p>
+    </div>
+  </div>
+
+  <footer class="footer-bar">
+    <span class="badge-version">v2.17.0</span>
+    <span>Team A-005 CVAT Engine • Crack The Egg 2026</span>
+  </footer>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const TEXT = {
+    open:   { dot: 'online',  label: 'Đang mở' },
+    full:   { dot: 'offline', label: 'Hết lượt', stamp: 'HẾT LƯỢT', msg: 'Đã đạt giới hạn người quét' },
+    closed: { dot: 'offline', label: 'Đã đóng',  stamp: 'ĐÃ ĐÓNG',  msg: 'Mã QR đang tạm khoá' },
+  };
+  async function refresh() {
+    try {
+      const r = await fetch('/api/status', { cache: 'no-store' });
+      const s = await r.json();
+      const t = TEXT[s.state];
+      $('qr-dot').className = 'status-dot ' + t.dot;
+      $('qr-state').textContent = t.label;
+      $('qr-frame').classList.toggle('is-off', s.state !== 'open');
+      if (t.stamp) { $('qr-stamp').textContent = t.stamp; $('qr-overlay-msg').textContent = t.msg; }
+      const unit = s.count_mode === 'device' ? 'người' : 'lượt';
+      $('qr-tip').textContent = 'Mở camera điện thoại và quét mã để mở kho mã nguồn AutoCVAT.' +
+        (s.count_mode === 'device' ? ' Mỗi thiết bị chỉ tính một lượt — quét lại không mất thêm lượt.' : '');
+      if (s.limit === 0) {
+        $('qr-used').textContent = s.used + ' ' + unit + ' đã quét';
+        $('qr-remaining').textContent = 'Không giới hạn';
+        $('qr-meter').style.width = '100%';
+      } else {
+        $('qr-used').textContent = s.used + ' / ' + s.limit + ' ' + unit;
+        $('qr-remaining').textContent = 'Còn ' + s.remaining + ' lượt';
+        $('qr-meter').style.width = Math.min(100, s.used / s.limit * 100) + '%';
+      }
+    } catch (e) {
+      $('qr-dot').className = 'status-dot';
+      $('qr-state').textContent = 'Mất kết nối';
+    }
+  }
+  refresh();
+  setInterval(refresh, 4000);
+})();
+</script>
+</body>
+</html>
