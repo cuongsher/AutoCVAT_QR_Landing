@@ -79,8 +79,17 @@
   </div>
 
   <!-- LOGIN -->
+  <form class="card" id="setup" hidden style="max-width:420px;margin:40px auto">
+    <div style="font-size:16px;font-weight:800;margin-bottom:4px">Thiết lập lần đầu</div>
+    <span class="label">Tạo admin key để quản lý mã QR (ít nhất 6 ký tự). Hãy ghi nhớ — không lấy lại được.</span>
+    <input class="input" id="new-key" type="password" autocomplete="new-password" placeholder="Admin key mới" style="margin-bottom:8px">
+    <input class="input" id="new-key2" type="password" autocomplete="new-password" placeholder="Nhập lại admin key" style="margin-bottom:10px">
+    <button class="btn btn-primary btn-block" type="submit">Tạo admin key</button>
+    <div id="setup-err" style="color: var(--red); font-size: 12px; margin-top: 8px;"></div>
+  </form>
+
   <form class="card" id="login" hidden>
-    <span class="label">Admin key (in ra cửa sổ server khi khởi động)</span>
+    <span class="label">Admin key</span>
     <div class="row">
       <input class="input" id="key" type="password" autocomplete="current-password" placeholder="Nhập admin key">
       <button class="btn btn-primary" type="submit">Vào</button>
@@ -193,7 +202,7 @@
     if (body !== undefined) { opt.method = 'POST'; opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
     const r = await fetch(path, opt);
     const data = await r.json().catch(() => ({}));
-    if (r.status === 401) { logout(); throw new Error('unauthorized'); }
+    if (r.status === 401) { data.setup ? showSetup() : logout(); throw new Error('unauthorized'); }
     if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
     return data;
   }
@@ -233,7 +242,20 @@
     catch (e) { toast('Lỗi: ' + e.message); refresh(); }
   }
 
-  function showPanel(on) { $('panel').hidden = !on; $('login').hidden = on; $('btn-logout').hidden = !on; }
+  function showPanel(on) { $('panel').hidden = !on; $('login').hidden = on; $('setup').hidden = true; $('btn-logout').hidden = !on; }
+  function showSetup() { $('panel').hidden = true; $('login').hidden = true; $('setup').hidden = false; $('btn-logout').hidden = true; }
+
+  $('setup').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const k1 = $('new-key').value, k2 = $('new-key2').value;
+    if (k1.length < 6) return $('setup-err').textContent = 'Admin key cần ít nhất 6 ký tự.';
+    if (k1 !== k2) return $('setup-err').textContent = 'Hai lần nhập không khớp.';
+    const r = await fetch('/api/admin/setup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: k1 }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) return $('setup-err').textContent = d.error || 'Lỗi thiết lập';
+    key = k1; sessionStorage.setItem(KEY_STORE, key);
+    paint(await api('/api/admin/state')); showPanel(true); toast('Đã tạo admin key');
+  });
   function logout() { key = ''; sessionStorage.removeItem(KEY_STORE); showPanel(false); }
 
   $('login').addEventListener('submit', async (e) => {
@@ -275,9 +297,7 @@
     try { await api('/api/admin/rotate', {}); $('qr-img').src = '/qr.svg?t=' + Date.now(); await refresh(); toast('Đã đổi mã QR mới'); } catch (e) { toast('Lỗi: ' + e.message); }
   };
 
-  if (key) {
-    api('/api/admin/state').then(s => { paint(s); showPanel(true); }).catch(() => showPanel(false));
-  } else showPanel(false);
+  api('/api/admin/state').then(s => { paint(s); showPanel(true); }).catch(() => {});
   setInterval(() => { if (!$('panel').hidden) refresh(); }, 3000);
 })();
 </script>

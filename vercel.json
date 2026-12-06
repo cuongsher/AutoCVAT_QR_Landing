@@ -1,0 +1,13 @@
+{
+  "functions": {
+    "api/index.py": { "includeFiles": "templates/**" }
+  },
+  "rewrites": [
+    { "source": "/", "destination": "/api/index" },
+    { "source": "/admin", "destination": "/api/index" },
+    { "source": "/qr.svg", "destination": "/api/index" },
+    { "source": "/s/:code", "destination": "/api/index" },
+    { "source": "/api/status", "destination": "/api/index" },
+    { "source": "/api/admin/:action", "destination": "/api/index" }
+  ]
+}

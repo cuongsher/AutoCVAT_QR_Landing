@@ -8,5 +8,5 @@ if not exist venv\Scripts\python.exe (
   venv\Scripts\python -m pip install -q -r requirements.txt
 )
 rem Dat PUBLIC_BASE_URL neu dung domain/ngrok, vd: set PUBLIC_BASE_URL=https://abc.ngrok-free.app
-venv\Scripts\python server.py %*
+venv\Scripts\python run_local.py %*
 pause

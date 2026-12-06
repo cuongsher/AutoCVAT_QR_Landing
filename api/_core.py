@@ -1,91 +1,135 @@
 """
-AutoCVAT QR Landing - Team A-005
----------------------------------
+AutoCVAT QR Landing - Team A-005 (logic dung chung cho local va Vercel)
+-----------------------------------------------------------------------
 Landing page + QR code co the BAT/TAT va GIOI HAN so nguoi quet.
 
 QR KHONG chua link GitHub truc tiep. QR tro ve server nay (/s/<code>),
 server kiem tra trang thai roi moi chuyen huong (302) sang GitHub.
-Nho vay ma tat QR / het luot thi quet se khong ra link.
 
-Chay:  python server.py [--port 8787] [--base http://IP-hoac-domain:8787]
+Luu trang thai:
+  - Co bien moi truong Upstash/Vercel KV (KV_REST_API_URL + KV_REST_API_TOKEN
+    hoac UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) -> luu tren Redis
+    (bat buoc khi deploy Vercel vi o dia cua serverless khong ben vung).
+  - Khong co -> luu file data/state.json (chay local).
 """
 from __future__ import annotations
 
-import argparse
+import hashlib
 import html
 import io
 import json
 import mimetypes
 import os
 import secrets
-import socket
 import sys
 import threading
 import time
+import urllib.request
 from http import HTTPStatus
 from http.cookies import SimpleCookie
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
-try:
-    import segno
-except ImportError:  # pragma: no cover
-    sys.exit("Thieu thu vien 'segno'. Chay: pip install -r requirements.txt")
+import segno
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "static"
 TEMPLATES = ROOT / "templates"
 DATA = ROOT / "data"
-STATE_FILE = DATA / "state.json"
 
 TARGET_URL = "https://github.com/basduy05/tool_auto_labeling_cvat.git"
 COOKIE_NAME = "acq_id"
 MAX_LOG = 200
+REDIS_KEY = "autocvat_qr:state"
 
-_lock = threading.Lock()
 
-
-# ----------------------------------------------------------------- state ---
 def _default_state() -> dict:
     return {
         "enabled": True,
-        "limit": 50,            # 0 = khong gioi han
-        "count_mode": "device",  # device = moi thiet bi tinh 1 lan | scan = moi lan quet tinh 1
+        "limit": 50,             # 0 = khong gioi han
+        "count_mode": "device",  # device = moi thiet bi 1 luot | scan = moi lan quet 1 luot
         "code": secrets.token_urlsafe(6),
-        "admin_key": secrets.token_urlsafe(9),
+        "admin_hash": "",        # sha256(salt + key); rong = chua thiet lap
+        "admin_salt": secrets.token_hex(8),
         "scanners": {},          # device_id -> {first, last, hits, ua}
-        "scan_total": 0,         # so lan quet duoc chap nhan
+        "scan_total": 0,
         "denied_total": 0,
-        "log": [],               # [{t, result, device, ua}]
+        "log": [],
         "target_url": TARGET_URL,
     }
 
 
-def load_state() -> dict:
-    DATA.mkdir(exist_ok=True)
-    if STATE_FILE.exists():
-        try:
-            st = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-            base = _default_state()
-            base.update(st)
-            return base
-        except (OSError, json.JSONDecodeError):
-            pass
+def _merge(raw: dict | None) -> dict:
     st = _default_state()
-    save_state(st)
+    if raw:
+        st.update(raw)
     return st
 
 
-def save_state(st: dict) -> None:
-    tmp = STATE_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
-    os.replace(tmp, STATE_FILE)
+# ----------------------------------------------------------------- store ---
+class FileStore:
+    name = "file"
+
+    def __init__(self):
+        DATA.mkdir(exist_ok=True)
+        self.path = DATA / "state.json"
+
+    def load(self) -> dict:
+        try:
+            return _merge(json.loads(self.path.read_text(encoding="utf-8")))
+        except (OSError, json.JSONDecodeError):
+            st = _merge(None)
+            self.save(st)
+            return st
+
+    def save(self, st: dict) -> None:
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(st, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, self.path)
 
 
-STATE = load_state()
+class RedisStore:
+    """Upstash Redis qua REST API (chi dung thu vien chuan)."""
+    name = "redis"
+
+    def __init__(self, url: str, token: str):
+        self.url = url.rstrip("/")
+        self.token = token
+
+    def _cmd(self, *args):
+        req = urllib.request.Request(
+            self.url, data=json.dumps(list(args)).encode(), method="POST",
+            headers={"Authorization": f"Bearer {self.token}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=8) as r:
+            return json.loads(r.read())["result"]
+
+    def load(self) -> dict:
+        raw = self._cmd("GET", REDIS_KEY)
+        if raw is None:
+            st = _merge(None)
+            self.save(st)
+            return st
+        return _merge(json.loads(raw))
+
+    def save(self, st: dict) -> None:
+        self._cmd("SET", REDIS_KEY, json.dumps(st, ensure_ascii=False))
 
 
+def make_store():
+    url = os.environ.get("KV_REST_API_URL") or os.environ.get("UPSTASH_REDIS_REST_URL")
+    token = os.environ.get("KV_REST_API_TOKEN") or os.environ.get("UPSTASH_REDIS_REST_TOKEN")
+    if url and token:
+        return RedisStore(url, token)
+    return FileStore()
+
+
+STORE = make_store()
+_lock = threading.Lock()
+
+
+# ------------------------------------------------------------------ util ---
 def used_count(st: dict) -> int:
     return len(st["scanners"]) if st["count_mode"] == "device" else st["scan_total"]
 
@@ -100,26 +144,25 @@ def public_status(st: dict) -> dict:
         state = "full"
     else:
         state = "open"
-    return {
-        "state": state,
-        "enabled": st["enabled"],
-        "limit": limit,
-        "used": used,
-        "remaining": remaining,
-        "count_mode": st["count_mode"],
-    }
+    return {"state": state, "enabled": st["enabled"], "limit": limit, "used": used,
+            "remaining": remaining, "count_mode": st["count_mode"]}
 
 
-# ------------------------------------------------------------------ util ---
-def lan_ip() -> str:
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("10.255.255.255", 1))  # khong gui goi tin nao
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
+def hash_key(st: dict, key: str) -> str:
+    return hashlib.sha256((st["admin_salt"] + key).encode()).hexdigest()
+
+
+def admin_configured(st: dict) -> bool:
+    return bool(os.environ.get("ADMIN_KEY") or st["admin_hash"])
+
+
+def check_admin(st: dict, key: str) -> bool:
+    if not key:
+        return False
+    env_key = os.environ.get("ADMIN_KEY")
+    if env_key:
+        return secrets.compare_digest(key, env_key)
+    return bool(st["admin_hash"]) and secrets.compare_digest(hash_key(st, key), st["admin_hash"])
 
 
 def render(name: str, **ctx) -> bytes:
@@ -131,8 +174,8 @@ def render(name: str, **ctx) -> bytes:
 
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AutoCVAT-QR/1.0"
-    base_url = ""
+    server_version = "AutoCVAT-QR/1.1"
+    base_url = ""  # dat khi chay local; rong = lay tu header Host (Vercel)
 
     # -- helpers --
     def _send(self, code: int, body: bytes, ctype: str, headers: dict | None = None):
@@ -152,10 +195,6 @@ class Handler(BaseHTTPRequestHandler):
     def _html(self, body: bytes, code: int = 200, headers: dict | None = None):
         self._send(code, body, "text/html; charset=utf-8", headers)
 
-    def _is_admin(self) -> bool:
-        key = self.headers.get("X-Admin-Key", "")
-        return bool(key) and secrets.compare_digest(key, STATE["admin_key"])
-
     def _read_json(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
         if n <= 0 or n > 10_000:
@@ -165,10 +204,14 @@ class Handler(BaseHTTPRequestHandler):
         except json.JSONDecodeError:
             return {}
 
-    def scan_url(self) -> str:
-        return f"{self.base_url}/s/{STATE['code']}"
+    def base(self) -> str:
+        if self.base_url:
+            return self.base_url
+        host = self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or "localhost"
+        proto = (self.headers.get("X-Forwarded-Proto") or "https").split(",")[0].strip()
+        return f"{proto}://{host}"
 
-    def log_message(self, fmt, *args):  # gon log
+    def log_message(self, fmt, *args):
         sys.stderr.write("[%s] %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
 
     # -- routing --
@@ -178,27 +221,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
-            return self._html(render("index.html", TARGET=html.escape(STATE["target_url"])))
+            return self._html(render("index.html", TARGET=html.escape(TARGET_URL)))
         if path == "/admin":
             return self._html(render("admin.html"))
         if path == "/qr.svg":
             return self.qr_svg()
         if path == "/api/status":
             with _lock:
-                return self._json(public_status(STATE))
+                st = STORE.load()
+            return self._json(public_status(st))
         if path == "/api/admin/state":
-            if not self._is_admin():
-                return self._json({"error": "Sai admin key"}, 401)
             with _lock:
-                data = public_status(STATE)
-                data.update(
-                    scan_url=self.scan_url(),
-                    target_url=STATE["target_url"],
-                    scan_total=STATE["scan_total"],
-                    denied_total=STATE["denied_total"],
-                    devices=len(STATE["scanners"]),
-                    log=STATE["log"][-50:][::-1],
-                )
+                st = STORE.load()
+            if not admin_configured(st):
+                return self._json({"error": "setup", "setup": True}, 401)
+            if not check_admin(st, self.headers.get("X-Admin-Key", "")):
+                return self._json({"error": "Sai admin key"}, 401)
+            data = public_status(st)
+            data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
+                        scan_total=st["scan_total"], denied_total=st["denied_total"],
+                        devices=len(st["scanners"]), log=st["log"][-50:][::-1], store=STORE.name)
             return self._json(data)
         if path.startswith("/s/"):
             return self.handle_scan(path[3:])
@@ -211,38 +253,46 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if not path.startswith("/api/admin/"):
             return self._json({"error": "not found"}, 404)
-        if not self._is_admin():
-            return self._json({"error": "Sai admin key"}, 401)
-        body = self._read_json()
         action = path[len("/api/admin/"):]
+        body = self._read_json()
         with _lock:
+            st = STORE.load()
+            if action == "setup":
+                if admin_configured(st):
+                    return self._json({"error": "Admin key đã được thiết lập"}, 409)
+                key = str(body.get("key") or "")
+                if len(key) < 6:
+                    return self._json({"error": "Admin key cần ít nhất 6 ký tự"}, 400)
+                st["admin_hash"] = hash_key(st, key)
+                STORE.save(st)
+                return self._json({"ok": True})
+            if not check_admin(st, self.headers.get("X-Admin-Key", "")):
+                return self._json({"error": "Sai admin key"}, 401)
             if action == "state":
                 if "enabled" in body:
-                    STATE["enabled"] = bool(body["enabled"])
+                    st["enabled"] = bool(body["enabled"])
                 if "limit" in body:
                     try:
-                        STATE["limit"] = max(0, min(int(body["limit"]), 1_000_000))
+                        st["limit"] = max(0, min(int(body["limit"]), 1_000_000))
                     except (TypeError, ValueError):
                         return self._json({"error": "Giới hạn phải là số nguyên ≥ 0"}, 400)
                 if body.get("count_mode") in ("device", "scan"):
-                    STATE["count_mode"] = body["count_mode"]
+                    st["count_mode"] = body["count_mode"]
             elif action == "reset":
-                STATE["scanners"] = {}
-                STATE["scan_total"] = 0
-                STATE["denied_total"] = 0
-                STATE["log"] = []
+                st.update(scanners={}, scan_total=0, denied_total=0, log=[])
             elif action == "rotate":
-                STATE["code"] = secrets.token_urlsafe(6)
+                st["code"] = secrets.token_urlsafe(6)
             else:
                 return self._json({"error": "unknown action"}, 404)
-            save_state(STATE)
-            return self._json({"ok": True, **public_status(STATE)})
+            STORE.save(st)
+            return self._json({"ok": True, **public_status(st)})
 
     # -- features --
     def qr_svg(self):
-        qs = parse_qs(urlparse(self.path).query)
-        dl = "dl" in qs
-        qr = segno.make(self.scan_url(), error="m")
+        with _lock:
+            code = STORE.load()["code"]
+        dl = "dl" in parse_qs(urlparse(self.path).query)
+        qr = segno.make(f"{self.base()}/s/{code}", error="m")
         buf = io.BytesIO()
         qr.save(buf, kind="svg", scale=10, border=2, dark="#000000", light="#ffffff",
                 xmldecl=False, svgns=True, omitsize=True)
@@ -254,21 +304,19 @@ class Handler(BaseHTTPRequestHandler):
         cookie = SimpleCookie(self.headers.get("Cookie") or "")
         device = cookie[COOKIE_NAME].value if COOKIE_NAME in cookie else secrets.token_urlsafe(9)
         set_cookie = {"Set-Cookie": f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax"}
-        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        now = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 7 * 3600))  # gio VN
 
         with _lock:
-            st = STATE
+            st = STORE.load()
             if code != st["code"]:
                 result = "invalid"
             elif not st["enabled"]:
                 result = "closed"
             else:
                 known = device in st["scanners"]
-                used = used_count(st)
-                full = st["limit"] != 0 and used >= st["limit"]
-                # che do "device": may da quet roi van vao lai duoc, khong ton them luot
+                full = st["limit"] != 0 and used_count(st) >= st["limit"]
                 if st["count_mode"] == "device" and known:
-                    result = "ok"
+                    result = "ok"  # quet lai khong ton them luot
                 elif full:
                     result = "full"
                 else:
@@ -281,9 +329,8 @@ class Handler(BaseHTTPRequestHandler):
                 rec["hits"] += 1
             else:
                 st["denied_total"] += 1
-            st["log"].append({"t": now, "result": result, "device": device[:6], "ua": ua})
-            st["log"] = st["log"][-MAX_LOG:]
-            save_state(st)
+            st["log"] = (st["log"] + [{"t": now, "result": result, "device": device[:6], "ua": ua}])[-MAX_LOG:]
+            STORE.save(st)
             status = public_status(st)
             target = st["target_url"]
 
@@ -291,7 +338,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.FOUND)
             self.send_header("Location", target)
             self.send_header("Cache-Control", "no-store")
-            self.send_header(*set_cookie.popitem())
+            self.send_header(*next(iter(set_cookie.items())))
             self.send_header("Content-Length", "0")
             self.end_headers()
             return
@@ -311,9 +358,7 @@ class Handler(BaseHTTPRequestHandler):
         p = (STATIC / rel).resolve()
         if STATIC not in p.parents or not p.is_file():
             return self._send(404, b"not found", "text/plain")
-        ctype = mimetypes.guess_type(p.name)[0] or "application/octet-stream"
-        if p.suffix == ".woff2":
-            ctype = "font/woff2"
+        ctype = "font/woff2" if p.suffix == ".woff2" else (mimetypes.guess_type(p.name)[0] or "application/octet-stream")
         body = p.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
@@ -322,32 +367,3 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
-
-
-def main():
-    ap = argparse.ArgumentParser(description="AutoCVAT QR landing page")
-    ap.add_argument("--host", default="0.0.0.0")
-    ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 8787)))
-    ap.add_argument("--base", default=os.environ.get("PUBLIC_BASE_URL", ""),
-                    help="URL cong khai ma dien thoai truy cap duoc (vd https://xxx.ngrok-free.app)")
-    args = ap.parse_args()
-
-    base = (args.base or f"http://{lan_ip()}:{args.port}").rstrip("/")
-    Handler.base_url = base
-
-    srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print("=" * 60)
-    print(" AutoCVAT QR Landing - Team A-005")
-    print(f" Landing page : {base}/")
-    print(f" Trang quan ly: {base}/admin")
-    print(f" Admin key    : {STATE['admin_key']}")
-    print(f" QR tro toi   : {base}/s/{STATE['code']}")
-    print("=" * 60)
-    try:
-        srv.serve_forever()
-    except KeyboardInterrupt:
-        pass
-
-
-if __name__ == "__main__":
-    main()

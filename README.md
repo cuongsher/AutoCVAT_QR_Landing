@@ -8,13 +8,22 @@ https://github.com/basduy05/tool_auto_labeling_cvat.git — mã QR có thể **b
 Nhấp đúp `Start_Landing.bat` (lần đầu tự tạo `venv` và cài `segno`), hoặc:
 
 ```
-venv\Scripts\python server.py --port 8787
+venv\Scripts\python run_local.py --port 8787
 ```
 
 Cửa sổ server in ra:
 
 - **Landing page**: `http://<IP-LAN>:8787/`
-- **Trang quản lý**: `http://<IP-LAN>:8787/admin` — đăng nhập bằng **Admin key** in trong cửa sổ (lưu ở `data/state.json`).
+- **Trang quản lý**: `http://<IP-LAN>:8787/admin` — lần đầu mở sẽ yêu cầu **tạo admin key**.
+
+## Deploy lên Vercel
+
+1. Import repo này vào Vercel (Framework Preset: **Other**, không cần build command).
+2. Vào tab **Storage** của project → tạo **Upstash Redis** (Marketplace, gói free) và connect vào project.
+   Vercel tự thêm biến `KV_REST_API_URL`, `KV_REST_API_TOKEN` — server dùng Redis để lưu trạng thái
+   (ổ đĩa serverless không lưu được file lâu dài).
+3. Redeploy, rồi mở ngay `https://<domain>/admin` để **tạo admin key** (người mở đầu tiên sẽ tạo được key).
+   Hoặc đặt biến môi trường `ADMIN_KEY` trong Vercel để cố định key.
 
 ## Cách hoạt động
 
