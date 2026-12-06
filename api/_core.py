@@ -72,8 +72,16 @@ class FileStore:
     name = "file"
 
     def __init__(self):
-        DATA.mkdir(exist_ok=True)
-        self.path = DATA / "state.json"
+        folder = DATA
+        try:
+            folder.mkdir(exist_ok=True)
+        except OSError:
+            # Serverless (Vercel) chi ghi duoc /tmp va KHONG ben vung -> nen dung Redis
+            import tempfile
+            folder = Path(tempfile.gettempdir()) / "autocvat_qr"
+            folder.mkdir(exist_ok=True)
+            self.name = "tmp"
+        self.path = folder / "state.json"
 
     def load(self) -> dict:
         try:

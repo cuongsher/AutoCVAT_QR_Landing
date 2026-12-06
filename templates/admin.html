@@ -99,6 +99,9 @@
 
   <!-- PANEL -->
   <div id="panel" hidden>
+    <div class="tips" id="store-warn" hidden style="margin-bottom:16px;background:#fee2e2">
+      <div>Chưa kết nối Redis: trạng thái QR chỉ lưu tạm và có thể bị mất. Hãy thêm Upstash Redis trong tab Storage của Vercel rồi redeploy.</div>
+    </div>
     <div class="admin-grid">
       <aside class="stack">
         <div class="card qr-card">
@@ -231,6 +234,7 @@
     $('k-scans').textContent = s.scan_total;
     $('k-denied').textContent = s.denied_total;
     $('k-remain').textContent = s.limit ? s.remaining : '∞';
+    $('store-warn').hidden = s.store !== 'tmp';
     $('log').innerHTML = s.log.length ? s.log.map(l =>
       `<tr><td>${esc(l.t)}</td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td><code>${esc(l.device)}</code></td><td class="ua" title="${esc(l.ua)}">${esc(l.ua)}</td></tr>`
     ).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
