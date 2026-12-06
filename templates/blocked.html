@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{{TITLE}} — AutoCVAT</title>
 <link rel="icon" href="/static/logo.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
 <style>
   .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
   .box { max-width: 420px; width: 100%; text-align: center; }
@@ -14,7 +14,8 @@
     font-size: 34px; font-weight: 800; border: 2.5px solid #000; border-radius: 4px; box-shadow: 3px 3px 0 #000;
     background: #fbbf24;
   }
-  .box.full .big, .box.invalid .big { background: #fee2e2; }
+  .box.full .big, .box.invalid .big, .box.expired .big { background: #fee2e2; }
+  .box.already .big { background: #bbf7d0; }
   .box h1 { font-size: 22px; font-weight: 800; margin-bottom: 8px; }
   .box p { font-size: 14px; color: #475569; margin-bottom: 16px; }
 </style>

@@ -1,16 +1,15 @@
 """
-AutoCVAT QR Landing - Team A-005 (logic dung chung cho local va Vercel)
------------------------------------------------------------------------
-Landing page + QR code co the BAT/TAT va GIOI HAN so nguoi quet.
+M31 / AutoCVAT QR Landing - Team A-005 (logic dung chung cho local va Vercel)
+-----------------------------------------------------------------------------
+Landing page + QR code co the BAT/TAT, HEN GIO, GIOI HAN so nguoi quet.
 
 QR KHONG chua link GitHub truc tiep. QR tro ve server nay (/s/<code>),
 server kiem tra trang thai roi moi chuyen huong (302) sang GitHub.
 
 Luu trang thai:
   - Co bien moi truong Upstash/Vercel KV (KV_REST_API_URL + KV_REST_API_TOKEN
-    hoac UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) -> luu tren Redis
-    (bat buoc khi deploy Vercel vi o dia cua serverless khong ben vung).
-  - Khong co -> luu file data/state.json (chay local).
+    hoac UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN) -> luu tren Redis.
+  - Khong co -> file data/state.json (local) hoac /tmp (serverless, khong ben).
 """
 from __future__ import annotations
 
@@ -48,9 +47,11 @@ def _default_state() -> dict:
     return {
         "enabled": True,
         "limit": 50,             # 0 = khong gioi han
-        "count_mode": "device",  # device = moi thiet bi 1 luot | scan = moi lan quet 1 luot
+        "count_mode": "device",  # device = moi thiet bi chi quet 1 lan | scan = moi lan quet tinh 1 luot
+        "open_at": None,         # epoch giay; None = mo ngay
+        "close_at": None,        # epoch giay; None = khong tu dong
         "code": secrets.token_urlsafe(6),
-        "admin_hash": "",        # sha256(salt + key); rong = chua thiet lap
+        "admin_keys": [],        # [{id, label, hash}]
         "admin_salt": secrets.token_hex(8),
         "scanners": {},          # device_id -> {first, last, hits, ua}
         "scan_total": 0,
@@ -64,6 +65,11 @@ def _merge(raw: dict | None) -> dict:
     st = _default_state()
     if raw:
         st.update(raw)
+    # chuyen tu phien ban cu (1 admin_hash) sang danh sach key
+    old = st.pop("admin_hash", "")
+    if old and not st["admin_keys"]:
+        st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": old}]
+    st.pop("admin_key", None)
     return st
 
 
@@ -142,18 +148,35 @@ def used_count(st: dict) -> int:
     return len(st["scanners"]) if st["count_mode"] == "device" else st["scan_total"]
 
 
-def public_status(st: dict) -> dict:
+def phase(st: dict, now: float) -> str:
+    """Trang thai hieu luc cua ma QR tai thoi diem now."""
+    if not st["enabled"]:
+        return "closed"
+    if st["open_at"] and now < st["open_at"]:
+        return "scheduled"
+    if st["close_at"] and now >= st["close_at"]:
+        return "expired"
+    if st["limit"] and used_count(st) >= st["limit"]:
+        return "full"
+    return "open"
+
+
+def public_status(st: dict, device: str | None = None) -> dict:
+    now = time.time()
     used = used_count(st)
     limit = st["limit"]
-    remaining = None if limit == 0 else max(limit - used, 0)
-    if not st["enabled"]:
-        state = "closed"
-    elif remaining == 0:
-        state = "full"
-    else:
-        state = "open"
-    return {"state": state, "enabled": st["enabled"], "limit": limit, "used": used,
-            "remaining": remaining, "count_mode": st["count_mode"]}
+    return {
+        "state": phase(st, now),
+        "enabled": st["enabled"],
+        "limit": limit,
+        "used": used,
+        "remaining": None if limit == 0 else max(limit - used, 0),
+        "count_mode": st["count_mode"],
+        "open_at": st["open_at"],
+        "close_at": st["close_at"],
+        "server_now": now,
+        "scanned": bool(device and st["count_mode"] == "device" and device in st["scanners"]),
+    }
 
 
 def hash_key(st: dict, key: str) -> str:
@@ -161,16 +184,21 @@ def hash_key(st: dict, key: str) -> str:
 
 
 def admin_configured(st: dict) -> bool:
-    return bool(os.environ.get("ADMIN_KEY") or st["admin_hash"])
+    return bool(os.environ.get("ADMIN_KEY") or st["admin_keys"])
 
 
-def check_admin(st: dict, key: str) -> bool:
+def check_admin(st: dict, key: str) -> str | None:
+    """Tra ve ten (label) cua key neu hop le, nguoc lai None."""
     if not key:
-        return False
+        return None
     env_key = os.environ.get("ADMIN_KEY")
-    if env_key:
-        return secrets.compare_digest(key, env_key)
-    return bool(st["admin_hash"]) and secrets.compare_digest(hash_key(st, key), st["admin_hash"])
+    if env_key and secrets.compare_digest(key, env_key):
+        return "ADMIN_KEY (env)"
+    h = hash_key(st, key)
+    for k in st["admin_keys"]:
+        if secrets.compare_digest(h, k["hash"]):
+            return k["label"]
+    return None
 
 
 def render(name: str, **ctx) -> bytes:
@@ -180,9 +208,13 @@ def render(name: str, **ctx) -> bytes:
     return text.encode("utf-8")
 
 
+def vn_time(ts: float | None = None) -> str:
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or time.time()) + 7 * 3600))
+
+
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
-    server_version = "AutoCVAT-QR/1.1"
+    server_version = "AutoCVAT-QR/2.0"
     base_url = ""  # dat khi chay local; rong = lay tu header Host (Vercel)
 
     # -- helpers --
@@ -208,9 +240,14 @@ class Handler(BaseHTTPRequestHandler):
         if n <= 0 or n > 10_000:
             return {}
         try:
-            return json.loads(self.rfile.read(n))
+            data = json.loads(self.rfile.read(n))
+            return data if isinstance(data, dict) else {}
         except json.JSONDecodeError:
             return {}
+
+    def _device(self) -> str | None:
+        cookie = SimpleCookie(self.headers.get("Cookie") or "")
+        return cookie[COOKIE_NAME].value if COOKIE_NAME in cookie else None
 
     def base(self) -> str:
         if self.base_url:
@@ -237,18 +274,20 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/status":
             with _lock:
                 st = STORE.load()
-            return self._json(public_status(st))
+            return self._json(public_status(st, self._device()))
         if path == "/api/admin/state":
             with _lock:
                 st = STORE.load()
             if not admin_configured(st):
                 return self._json({"error": "setup", "setup": True}, 401)
-            if not check_admin(st, self.headers.get("X-Admin-Key", "")):
+            who = check_admin(st, self.headers.get("X-Admin-Key", ""))
+            if not who:
                 return self._json({"error": "Sai admin key"}, 401)
             data = public_status(st)
             data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
                         scan_total=st["scan_total"], denied_total=st["denied_total"],
-                        devices=len(st["scanners"]), log=st["log"][-50:][::-1], store=STORE.name)
+                        devices=len(st["scanners"]), log=st["log"][-50:][::-1], store=STORE.name,
+                        you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
             return self._json(data)
         if path.startswith("/s/"):
             return self.handle_scan(path[3:])
@@ -271,11 +310,13 @@ class Handler(BaseHTTPRequestHandler):
                 key = str(body.get("key") or "")
                 if len(key) < 6:
                     return self._json({"error": "Admin key cần ít nhất 6 ký tự"}, 400)
-                st["admin_hash"] = hash_key(st, key)
+                st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": hash_key(st, key)}]
                 STORE.save(st)
                 return self._json({"ok": True})
             if not check_admin(st, self.headers.get("X-Admin-Key", "")):
                 return self._json({"error": "Sai admin key"}, 401)
+
+            now = time.time()
             if action == "state":
                 if "enabled" in body:
                     st["enabled"] = bool(body["enabled"])
@@ -286,10 +327,42 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "Giới hạn phải là số nguyên ≥ 0"}, 400)
                 if body.get("count_mode") in ("device", "scan"):
                     st["count_mode"] = body["count_mode"]
+            elif action == "schedule":
+                try:
+                    if body.get("clear"):
+                        st["open_at"] = st["close_at"] = None
+                    elif "extend_min" in body:
+                        extra = float(body["extend_min"]) * 60
+                        base = st["close_at"] if st["close_at"] and st["close_at"] > now else now
+                        st["close_at"] = base + extra
+                    else:
+                        delay = max(0.0, float(body.get("delay_min") or 0)) * 60
+                        dur = max(0.0, float(body.get("duration_min") or 0)) * 60
+                        st["open_at"] = now + delay if delay else None
+                        st["close_at"] = (now + delay + dur) if dur else None
+                        st["enabled"] = True
+                except (TypeError, ValueError):
+                    return self._json({"error": "Số phút không hợp lệ"}, 400)
             elif action == "reset":
                 st.update(scanners={}, scan_total=0, denied_total=0, log=[])
             elif action == "rotate":
                 st["code"] = secrets.token_urlsafe(6)
+            elif action == "key-add":
+                label = str(body.get("label") or "").strip()[:40]
+                key = str(body.get("key") or "")
+                if not label:
+                    return self._json({"error": "Cần đặt tên cho key"}, 400)
+                if len(key) < 6:
+                    return self._json({"error": "Admin key cần ít nhất 6 ký tự"}, 400)
+                h = hash_key(st, key)
+                if any(k["hash"] == h for k in st["admin_keys"]):
+                    return self._json({"error": "Key này đã tồn tại"}, 409)
+                st["admin_keys"].append({"id": secrets.token_hex(4), "label": label, "hash": h})
+            elif action == "key-delete":
+                kid = body.get("id")
+                if len(st["admin_keys"]) <= 1:
+                    return self._json({"error": "Phải giữ lại ít nhất 1 admin key"}, 400)
+                st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
             else:
                 return self._json({"error": "unknown action"}, 404)
             STORE.save(st)
@@ -304,40 +377,38 @@ class Handler(BaseHTTPRequestHandler):
         buf = io.BytesIO()
         qr.save(buf, kind="svg", scale=10, border=2, dark="#000000", light="#ffffff",
                 xmldecl=False, svgns=True, omitsize=True)
-        headers = {"Content-Disposition": 'attachment; filename="autocvat_qr.svg"'} if dl else None
+        headers = {"Content-Disposition": 'attachment; filename="m31_autocvat_qr.svg"'} if dl else None
         self._send(200, buf.getvalue(), "image/svg+xml", headers)
 
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
-        cookie = SimpleCookie(self.headers.get("Cookie") or "")
-        device = cookie[COOKIE_NAME].value if COOKIE_NAME in cookie else secrets.token_urlsafe(9)
+        device = self._device() or secrets.token_urlsafe(9)
         set_cookie = {"Set-Cookie": f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax"}
-        now = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 7 * 3600))  # gio VN
+        now = time.time()
 
         with _lock:
             st = STORE.load()
             if code != st["code"]:
                 result = "invalid"
-            elif not st["enabled"]:
-                result = "closed"
             else:
-                known = device in st["scanners"]
-                full = st["limit"] != 0 and used_count(st) >= st["limit"]
-                if st["count_mode"] == "device" and known:
-                    result = "ok"  # quet lai khong ton them luot
-                elif full:
+                p = phase(st, now)
+                if p in ("closed", "scheduled", "expired"):
+                    result = p
+                elif st["count_mode"] == "device" and device in st["scanners"]:
+                    result = "already"  # moi thiet bi chi duoc quet 1 lan
+                elif p == "full":
                     result = "full"
                 else:
                     result = "ok"
                     st["scan_total"] += 1
 
             if result == "ok":
-                rec = st["scanners"].setdefault(device, {"first": now, "hits": 0, "ua": ua})
-                rec["last"] = now
+                rec = st["scanners"].setdefault(device, {"first": vn_time(now), "hits": 0, "ua": ua})
+                rec["last"] = vn_time(now)
                 rec["hits"] += 1
             else:
                 st["denied_total"] += 1
-            st["log"] = (st["log"] + [{"t": now, "result": result, "device": device[:6], "ua": ua}])[-MAX_LOG:]
+            st["log"] = (st["log"] + [{"t": vn_time(now), "result": result, "device": device[:6], "ua": ua}])[-MAX_LOG:]
             STORE.save(st)
             status = public_status(st)
             target = st["target_url"]
@@ -354,6 +425,12 @@ class Handler(BaseHTTPRequestHandler):
         pages = {
             "closed": ("⏸", "Mã QR đang tạm đóng",
                        "Ban tổ chức đã tạm khoá mã QR này. Vui lòng thử lại sau."),
+            "scheduled": ("⏳", "Chưa tới giờ mở mã",
+                          "Mã QR sẽ được mở theo lịch. Hãy xem đồng hồ đếm ngược trên trang giới thiệu."),
+            "expired": ("⌛", "Phiên quét đã kết thúc",
+                        "Thời gian mở mã QR đã hết. Cảm ơn bạn đã quan tâm tới M31!"),
+            "already": ("✓", "Bạn đã quét mã này rồi",
+                        "Mỗi thiết bị chỉ được quét một lần để nhường lượt cho người khác."),
             "full": ("⛔", "Đã hết lượt quét",
                      f"Mã QR đã đạt giới hạn {status['limit']} lượt. Liên hệ Team A-005 để được mở thêm."),
             "invalid": ("✕", "Mã QR không còn hiệu lực",
@@ -367,11 +444,13 @@ class Handler(BaseHTTPRequestHandler):
         if STATIC not in p.parents or not p.is_file():
             return self._send(404, b"not found", "text/plain")
         ctype = "font/woff2" if p.suffix == ".woff2" else (mimetypes.guess_type(p.name)[0] or "application/octet-stream")
+        if p.suffix == ".js":
+            ctype = "text/javascript; charset=utf-8"
         body = p.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "public, max-age=86400")
+        self.send_header("Cache-Control", "no-cache")
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)

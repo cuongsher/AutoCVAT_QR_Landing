@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quản lý mã QR — AutoCVAT</title>
 <link rel="icon" href="/static/logo.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
 <style>
   .wrap { max-width: 920px; }
   .admin-grid { display: grid; grid-template-columns: 300px 1fr; gap: 18px; align-items: start; }
@@ -44,7 +44,7 @@
   th { font-size: 11px; color: var(--muted-2); text-transform: uppercase; letter-spacing: .4px; border-bottom: 2px solid var(--ink); }
   td.ua { color: var(--muted-2); font-size: 11px; max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { display: inline-block; padding: 1px 7px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 11px; font-weight: 800; }
-  .tag.ok { background: #d1fae5; } .tag.closed { background: #e2e8f0; } .tag.full, .tag.invalid { background: #fee2e2; }
+  .tag.ok { background: #d1fae5; } .tag.closed { background: #e2e8f0; } .tag.full, .tag.invalid, .tag.expired { background: #fee2e2; } .tag.already, .tag.scheduled { background: #fef3c7; }
   .log-wrap { max-height: 360px; overflow: auto; }
   .url-box { font-size: 11.5px; word-break: break-all; color: var(--muted); margin-top: 10px; }
   .toast {
@@ -54,7 +54,17 @@
   }
   .toast.show { opacity: 1; transform: none; }
   #login { max-width: 380px; margin: 40px auto; }
-  @media (max-width: 760px) { .admin-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+  .card-title { font-size: 15px; font-weight: 800; margin-bottom: 10px; display: flex; align-items: baseline; gap: 8px; }
+  .card-title small { font-size: 11.5px; color: var(--muted-2); }
+  .sched-now { font-size: 13px; font-weight: 800; background: var(--cream); border: 2px solid var(--ink); border-radius: 4px; padding: 8px 10px; margin-bottom: 12px; }
+  .sched-now b { font-size: 18px; font-variant-numeric: tabular-nums; }
+  .sched-now.live { background: #dcfce7; } .sched-now.wait { background: #fef3c7; } .sched-now.over { background: #fee2e2; }
+  .sched-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 10px; align-items: end; }
+  .keys { list-style: none; display: grid; gap: 6px; margin-bottom: 12px; }
+  .keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13.5px; font-weight: 800; background: #fff; }
+  .keys li.me { background: var(--yellow-soft); }
+  .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  @media (max-width: 760px) { .sched-form, .key-form { grid-template-columns: 1fr; } .admin-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
 <body>
@@ -136,6 +146,26 @@
         </div>
 
         <div class="card">
+          <div class="card-title">⏱ Hẹn giờ &amp; đếm ngược</div>
+          <div class="sched-now" id="sched-now">Không có lịch — mã mở/đóng theo công tắc.</div>
+          <form class="sched-form" id="sched-form">
+            <label><span class="label">Đếm ngược trước khi mở (phút)</span>
+              <input class="input" id="delay" type="number" min="0" step="0.5" value="1"></label>
+            <label><span class="label">Mở trong (phút · 0 = không tự đóng)</span>
+              <input class="input" id="duration" type="number" min="0" step="0.5" value="5"></label>
+            <button class="btn btn-primary" type="submit">Bắt đầu</button>
+          </form>
+          <div class="quick">
+            <button class="btn btn-secondary btn-sm" data-sched="0,3">Mở ngay · 3 phút</button>
+            <button class="btn btn-secondary btn-sm" data-sched="0,5">Mở ngay · 5 phút</button>
+            <button class="btn btn-secondary btn-sm" data-sched="0.5,5">Đếm 30s · mở 5 phút</button>
+            <button class="btn btn-secondary btn-sm" data-extend="1">+1 phút</button>
+            <button class="btn btn-secondary btn-sm" data-extend="5">+5 phút</button>
+            <button class="btn btn-danger btn-sm" id="btn-sched-clear">Xoá lịch</button>
+          </div>
+        </div>
+
+        <div class="card">
           <span class="label">Giới hạn số người quét (0 = không giới hạn)</span>
           <form class="row" id="limit-form">
             <input class="input" id="limit" type="number" min="0" step="1" inputmode="numeric">
@@ -150,7 +180,7 @@
 
           <span class="label" style="margin-top:16px">Cách đếm lượt</span>
           <div class="seg">
-            <label><input type="radio" name="mode" value="device"> Mỗi thiết bị 1 lượt</label>
+            <label><input type="radio" name="mode" value="device"> Mỗi thiết bị chỉ quét 1 lần</label>
             <label><input type="radio" name="mode" value="scan"> Mỗi lần quét 1 lượt</label>
           </div>
 
@@ -163,6 +193,16 @@
           <div class="kpi"><b id="k-scans">0</b><span>lượt được tính</span></div>
           <div class="kpi"><b id="k-denied">0</b><span>lượt bị chặn</span></div>
           <div class="kpi"><b id="k-remain">∞</b><span>lượt còn lại</span></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">🔑 Admin key <small id="you"></small></div>
+          <ul class="keys" id="keys"></ul>
+          <form class="key-form" id="key-form">
+            <input class="input" id="key-label" placeholder="Tên (vd: Bá Duy)" maxlength="40" autocomplete="off">
+            <input class="input" id="key-new" type="password" placeholder="Key mới (≥ 6 ký tự)" autocomplete="new-password">
+            <button class="btn btn-primary" type="submit">Thêm key</button>
+          </form>
         </div>
 
         <div class="card">
@@ -194,7 +234,8 @@
   const KEY_STORE = 'autocvat_qr_admin_key';
   let key = sessionStorage.getItem(KEY_STORE) || '';
   let current = null;
-  const RESULT = { ok: 'Thành công', closed: 'QR đóng', full: 'Hết lượt', invalid: 'Mã cũ' };
+  const RESULT = { ok: 'Thành công', closed: 'QR đóng', full: 'Hết lượt', invalid: 'Mã cũ', already: 'Đã quét rồi', scheduled: 'Chưa mở', expired: 'Hết giờ' };
+  let offset = 0;
 
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -213,11 +254,11 @@
 
   function paint(s) {
     current = s;
-    const map = { open: ['online', 'Đang mở'], full: ['offline', 'Hết lượt'], closed: ['offline', 'Đã đóng'] };
+    const map = { open: ['online', 'Đang mở'], full: ['offline', 'Hết lượt'], closed: ['offline', 'Đã đóng'], scheduled: ['', 'Chờ mở'], expired: ['offline', 'Hết giờ'] };
     $('dot').className = 'status-dot ' + map[s.state][0];
     $('state-text').textContent = map[s.state][1];
     $('qr-frame').classList.toggle('is-off', s.state !== 'open');
-    $('stamp').textContent = s.state === 'full' ? 'HẾT LƯỢT' : 'ĐÃ ĐÓNG';
+    $('stamp').textContent = { full: 'HẾT LƯỢT', scheduled: 'CHỜ MỞ', expired: 'HẾT GIỜ' }[s.state] || 'ĐÃ ĐÓNG';
     $('enabled').checked = s.enabled;
     $('enabled-hint').textContent = s.enabled
       ? 'Đang bật — quét sẽ chuyển tới GitHub' + (s.state === 'full' ? ' (nhưng đã hết lượt)' : '')
@@ -235,6 +276,14 @@
     $('k-denied').textContent = s.denied_total;
     $('k-remain').textContent = s.limit ? s.remaining : '∞';
     $('store-warn').hidden = s.store !== 'tmp';
+    offset = s.server_now * 1000 - Date.now();
+    $('you').textContent = 'Bạn đang dùng: ' + s.you;
+    $('keys').innerHTML = s.keys.map(k => `<li class="${k.label === s.you ? 'me' : ''}"><span>${esc(k.label)}</span>${s.keys.length > 1 ? `<button class="btn btn-danger btn-sm" data-del="${esc(k.id)}">Xoá</button>` : ''}</li>`).join('');
+    $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('Xoá admin key này? Người dùng key đó sẽ không vào được trang quản lý nữa.')) return;
+      try { await api('/api/admin/key-delete', { id: b.dataset.del }); await refresh(); toast('Đã xoá key'); } catch (e) { toast('Lỗi: ' + e.message); }
+    });
+    schedTick();
     $('log').innerHTML = s.log.length ? s.log.map(l =>
       `<tr><td>${esc(l.t)}</td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td><code>${esc(l.device)}</code></td><td class="ua" title="${esc(l.ua)}">${esc(l.ua)}</td></tr>`
     ).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
@@ -300,6 +349,51 @@
     if (!confirm('Tạo mã QR mới? Mã đã in/chia sẻ trước đó sẽ không dùng được nữa.')) return;
     try { await api('/api/admin/rotate', {}); $('qr-img').src = '/qr.svg?t=' + Date.now(); await refresh(); toast('Đã đổi mã QR mới'); } catch (e) { toast('Lỗi: ' + e.message); }
   };
+
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = sec => { sec = Math.max(0, Math.ceil(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = sec % 60; return (h ? h + ':' + pad(m) : pad(m)) + ':' + pad(s); };
+  function schedTick() {
+    if (!current) return;
+    const box = $('sched-now'), t = (Date.now() + offset) / 1000, s = current;
+    box.className = 'sched-now';
+    if (!s.open_at && !s.close_at) { box.textContent = 'Không có lịch — mã mở/đóng theo công tắc.'; return; }
+    if (s.open_at && t < s.open_at) {
+      box.classList.add('wait');
+      box.innerHTML = `Mã sẽ hiện sau <b>${fmt(s.open_at - t)}</b>` + (s.close_at ? ` · mở trong ${fmt(s.close_at - s.open_at)}` : '');
+      if (s.open_at - t < 0.3) refresh();
+    } else if (s.close_at && t < s.close_at) {
+      box.classList.add('live');
+      box.innerHTML = `Đang mở · tự đóng sau <b>${fmt(s.close_at - t)}</b>`;
+      if (s.close_at - t < 0.3) refresh();
+    } else if (s.close_at) {
+      box.classList.add('over');
+      box.textContent = 'Phiên quét đã kết thúc. Bấm "Bắt đầu" để mở phiên mới hoặc "Xoá lịch".';
+    } else { box.classList.add('live'); box.textContent = 'Đang mở · không tự đóng.'; }
+  }
+  setInterval(schedTick, 500);
+  async function schedule(body, msg) {
+    try { await api('/api/admin/schedule', body); await refresh(); toast(msg); } catch (e) { toast('Lỗi: ' + e.message); }
+  }
+  $('sched-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const d = parseFloat($('delay').value) || 0, m = parseFloat($('duration').value) || 0;
+    schedule({ delay_min: d, duration_min: m }, d ? `Đếm ngược ${d} phút rồi mở` : 'Đã mở mã');
+  });
+  document.querySelectorAll('[data-sched]').forEach(b => b.onclick = () => {
+    const [d, m] = b.dataset.sched.split(',').map(Number);
+    schedule({ delay_min: d, duration_min: m }, b.textContent.trim());
+  });
+  document.querySelectorAll('[data-extend]').forEach(b => b.onclick = () =>
+    schedule({ extend_min: Number(b.dataset.extend) }, `Gia hạn thêm ${b.dataset.extend} phút`));
+  $('btn-sched-clear').onclick = () => schedule({ clear: true }, 'Đã xoá lịch');
+  $('key-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const label = $('key-label').value.trim(), k = $('key-new').value;
+    if (!label) return toast('Cần đặt tên cho key');
+    if (k.length < 6) return toast('Key cần ít nhất 6 ký tự');
+    try { await api('/api/admin/key-add', { label, key: k }); $('key-label').value = ''; $('key-new').value = ''; await refresh(); toast('Đã thêm key cho ' + label); }
+    catch (err) { toast('Lỗi: ' + err.message); }
+  });
 
   api('/api/admin/state').then(s => { paint(s); showPanel(true); }).catch(() => {});
   setInterval(() => { if (!$('panel').hidden) refresh(); }, 3000);

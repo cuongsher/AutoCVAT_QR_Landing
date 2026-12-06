@@ -3,15 +3,24 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AutoCVAT Assistant — Team A-005 Crack The Egg</title>
+<title>M31: Auto-Label Correction Estimator — Team A-005</title>
+<meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
-<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/landing.css?v=5">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
-<div class="wrap">
+<div class="progress-line" id="progress-line"></div>
 
-  <header class="header">
-    <a class="brand" href="/">
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top">
       <img src="/static/logo.png" alt="AutoCVAT logo">
       <div class="title-group">
         <span class="title">Team A-005</span>
@@ -19,165 +28,348 @@
       </div>
     </a>
     <nav class="nav">
-      <a class="btn btn-secondary btn-sm" href="#features">Tính năng</a>
-      <a class="btn btn-secondary btn-sm" href="#install">Cài đặt</a>
+      <a class="btn btn-secondary btn-sm" href="#story">Câu chuyện</a>
+      <a class="btn btn-secondary btn-sm" href="#problem">Vấn đề</a>
+      <a class="btn btn-secondary btn-sm" href="#arch">Kiến trúc</a>
+      <a class="btn btn-secondary btn-sm" href="#team">Thành viên</a>
       <a class="btn btn-dark btn-sm" href="#qr">Quét QR</a>
     </nav>
-  </header>
+  </div>
+</header>
 
-  <div class="motto-banner">
+<main class="wrap" id="top">
+
+  <div class="motto-banner reveal">
     <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>
     <span>An toàn để sản xuất • Sản xuất phải an toàn</span>
   </div>
 
-  <!-- HERO -->
+  <!-- ================= HERO ================= -->
   <section class="hero">
-    <div>
-      <span class="chip eyebrow"><span class="status-dot online"></span> AutoCVAT Assistant <span class="badge-version">v2.17.0</span></span>
-      <h1>Gán nhãn CVAT <span class="hl">tự động</span> bằng AI, ngay trên trình duyệt.</h1>
-      <p class="lead">Trợ lý AI tích hợp thẳng vào CVAT qua Chrome Extension: phát hiện đối tượng ADAS, khung xương <code>person_vf17</code> 17 điểm và 7 vùng khuôn mặt — chạy cả CVAT Local lẫn Online.</p>
-      <div class="cta-row">
+    <div class="hero-copy">
+      <div class="chip-row reveal">
+        <span class="chip"><span class="status-dot online pulse"></span> Data-Centric AI 2026</span>
+        <span class="chip">AutoCVAT <span class="badge-version">v2.17.0</span></span>
+      </div>
+      <h1 class="hero-title">
+        <span class="line"><span class="word">M31:</span> <span class="word">Auto-Label</span></span>
+        <span class="line"><span class="word hl">Correction</span> <span class="word">Estimator</span></span>
+      </h1>
+      <p class="hero-sub reveal">Ước lượng pre-label sửa nhiều: <b class="mark">Model</b> hay <b class="mark mark-dark">Manual</b>?</p>
+      <p class="lead reveal">Trước khi một frame được mở trên CVAT, M31 chẩn đoán rủi ro <b>không cần ground-truth</b> và quyết định: giữ toàn bộ pre-label, giữ một nửa, hay xóa trắng để gán tay nhanh hơn — tích hợp thẳng vào AutoCVAT.</p>
+      <div class="cta-row reveal">
         <a class="btn btn-primary" href="#qr">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
-          Quét QR để lấy mã nguồn
+          Quét QR lấy mã nguồn
         </a>
-        <a class="btn btn-secondary" href="#install">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          Cài đặt trong 3 bước
+        <a class="btn btn-secondary" href="#arch">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          Xem mô phỏng 3D
         </a>
       </div>
-      <div class="stats">
-        <div class="stat"><b>17</b><span>khớp xương người</span></div>
-        <div class="stat"><b>7</b><span>vùng khuôn mặt</span></div>
-        <div class="stat"><b>~15ms</b><span>FaceMesh trên CPU</span></div>
-        <div class="stat"><b>MV3</b><span>Chrome Extension</span></div>
+      <div class="stats reveal">
+        <div class="stat"><b><span data-count="50">0</span>–<span data-count="80">0</span>%</b><span>chi phí CV nằm ở gán nhãn</span></div>
+        <div class="stat"><b>&lt;<span data-count="2">0</span>ms</b><span>chẩn đoán mỗi ảnh</span></div>
+        <div class="stat"><b><span data-count="3">0</span> lối</b><span>Full · Hybrid · Manual</span></div>
+        <div class="stat"><b><span data-count="139">0</span>h</b><span>5 thành viên · 25 task</span></div>
       </div>
     </div>
 
     <!-- QR CARD -->
-    <div class="card qr-card" id="qr">
-      <div class="card-head">
-        <span style="color: var(--muted)">Mã nguồn trên GitHub</span>
-        <span style="display:flex;align-items:center;gap:6px">
-          <span class="status-dot" id="qr-dot"></span>
-          <span id="qr-state">Đang kiểm tra…</span>
-        </span>
+    <div class="qr-col reveal">
+      <div class="egg" aria-hidden="true">
+        <svg viewBox="0 0 80 100"><path class="egg-shell" d="M40 4C20 4 6 38 6 60a34 34 0 0 0 68 0C74 38 60 4 40 4z"/><path class="egg-crack" d="M10 56l12-6 8 8 10-10 9 9 10-8 11 6"/></svg>
       </div>
-      <div class="qr-frame" id="qr-frame">
-        <img src="/qr.svg" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT trên GitHub" width="280" height="280">
-        <div class="qr-overlay">
-          <span class="stamp" id="qr-stamp">ĐÃ ĐÓNG</span>
-          <small id="qr-overlay-msg">Mã QR đang tạm khoá</small>
+      <div class="card qr-card" id="qr">
+        <div class="card-head">
+          <span class="qr-kicker">Mã nguồn AutoCVAT + M31</span>
+          <span class="qr-status"><span class="status-dot" id="qr-dot"></span><span id="qr-state">Đang kiểm tra…</span></span>
+        </div>
+
+        <!-- trạng thái: đang mở -->
+        <div class="qr-panel" data-panel="open">
+          <div class="qr-frame pop">
+            <img id="qr-img" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT trên GitHub" width="280" height="280">
+            <i class="scanline"></i>
+            <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
+          </div>
+          <div class="closing" id="closing" hidden>
+            <div class="closing-row"><span>Mã đóng sau</span><b id="close-cd">--:--</b></div>
+            <div class="meter thin"><i id="close-meter"></i></div>
+          </div>
+        </div>
+
+        <!-- trạng thái: chờ mở -->
+        <div class="qr-panel" data-panel="scheduled">
+          <div class="wait-box">
+            <div class="wait-title">Mã QR sẽ hiển thị sau</div>
+            <div class="countdown" id="open-cd">
+              <div class="cd"><b data-u="h">00</b><small>giờ</small></div>
+              <span class="cd-sep">:</span>
+              <div class="cd"><b data-u="m">00</b><small>phút</small></div>
+              <span class="cd-sep">:</span>
+              <div class="cd"><b data-u="s">00</b><small>giây</small></div>
+            </div>
+            <div class="wait-note">Giữ trang này — mã sẽ tự xuất hiện khi hết giờ.</div>
+          </div>
+        </div>
+
+        <!-- trạng thái: đã quét / đóng / hết lượt -->
+        <div class="qr-panel" data-panel="message">
+          <div class="msg-box">
+            <div class="msg-icon" id="msg-icon">✓</div>
+            <div class="msg-title" id="msg-title">Bạn đã quét mã rồi</div>
+            <div class="msg-text" id="msg-text">Mỗi thiết bị chỉ được quét một lần.</div>
+          </div>
+        </div>
+
+        <div class="meter" aria-hidden="true"><i id="qr-meter"></i></div>
+        <div class="meter-label"><span id="qr-used">—</span><span id="qr-remaining">—</span></div>
+        <div class="tips qr-tip">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
+          <div id="qr-tip">Mở camera điện thoại và quét mã để mở kho mã nguồn.</div>
         </div>
       </div>
-      <div class="meter" aria-hidden="true"><i id="qr-meter"></i></div>
-      <div class="meter-label">
-        <span id="qr-used">—</span>
-        <span id="qr-remaining">—</span>
-      </div>
-      <div class="tips" style="margin-top:14px;text-align:left">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
-        <div id="qr-tip">Mở camera điện thoại và quét mã để mở kho mã nguồn AutoCVAT.</div>
-      </div>
-      <div class="target">→ {{TARGET}}</div>
     </div>
   </section>
 
-  <!-- FEATURES -->
-  <h2 class="section-title" id="features">Tính năng nổi bật</h2>
-  <div class="grid-3">
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-      <h3>Chống lỗi Mixed Content</h3>
-      <p>Proxy qua Service Worker của extension giúp CVAT HTTPS nói chuyện với AI Server <code>127.0.0.1:5000</code> mà không bị chặn.</p>
+  <div class="marquee reveal" aria-hidden="true">
+    <div class="marquee-track">
+      <span>L2D Router</span><span>MetaDetect</span><span>TIDE 6 lỗi</span><span>Conformal C90</span><span>Silent FN</span><span>Domino / ATC</span><span>Hybrid Xanh · Đỏ · Cam</span><span>Edit Burden</span><span>AutoCVAT Widget</span><span>Fallback &lt;300ms</span>
+      <span>L2D Router</span><span>MetaDetect</span><span>TIDE 6 lỗi</span><span>Conformal C90</span><span>Silent FN</span><span>Domino / ATC</span><span>Hybrid Xanh · Đỏ · Cam</span><span>Edit Burden</span><span>AutoCVAT Widget</span><span>Fallback &lt;300ms</span>
+    </div>
+  </div>
+
+  <!-- ================= STORY ================= -->
+  <h2 class="section-title reveal" id="story"><span class="sec-no">01</span> Câu chuyện</h2>
+  <div class="story-intro reveal">
+    <div>
+      <div class="kicker">🎬 Đội dữ liệu ADAS · xe tự hành &amp; dashcam VN</div>
+      <h3 class="story-h">22h đêm tại Job CVAT <span class="hl-sm">#402</span>: vì sao AI pre-label lại làm <u>chậm</u> người gán?</h3>
+    </div>
+    <div class="night-frame" aria-hidden="true">
+      <div class="nf-sky"></div>
+      <div class="nf-road"></div>
+      <div class="nf-rain"></div>
+      <span class="bx ok" style="left:12%;top:52%;width:24%;height:26%"><em>car 0.96</em></span>
+      <span class="bx fp" style="left:46%;top:20%;width:14%;height:16%"><em>FP</em></span>
+      <span class="bx fp" style="left:64%;top:30%;width:10%;height:12%"><em>FP</em></span>
+      <span class="bx loc" style="left:40%;top:56%;width:20%;height:24%"><em>Loc</em></span>
+      <span class="bx fn" style="left:78%;top:58%;width:9%;height:22%"><em>Silent FN</em></span>
+      <div class="nf-hud">JOB #402 · 22:00 · MƯA · CHÓI ĐÈN</div>
+    </div>
+  </div>
+
+  <ol class="timeline">
+    <li class="tl-item reveal">
+      <div class="tl-dot">1</div>
+      <div class="card tl-card">
+        <div class="tl-tag">Áp lực ngân sách</div>
+        <p>Trong thị giác máy tính &amp; xe tự hành, gán nhãn chiếm <b>50–80%</b> tổng chi phí dự án. Kỳ vọng: bật AI pre-label sẽ tiết kiệm 40–60%.</p>
+      </div>
+    </li>
+    <li class="tl-item reveal">
+      <div class="tl-dot">2</div>
+      <div class="card tl-card">
+        <div class="tl-tag">Đổ 100% pre-label vào CVAT</div>
+        <p>Chạy detector trên lô ảnh đường phố (BDD100K + cam VN). Frame cao tốc ban ngày: car/bus khớp đẹp, annotator duyệt trong <b>3 giây</b>.</p>
+      </div>
+    </li>
+    <li class="tl-item reveal">
+      <div class="tl-dot danger">3</div>
+      <div class="card tl-card">
+        <div class="tl-tag danger">Bẫy ở Job #402 lúc 22h</div>
+        <p>Đêm mưa, chói đèn, xe máy &lt;25px: detector đẻ <b>14 box rác</b> (FP), lệch viền (Loc) và sót người đi bộ (Silent FN). Annotator phải xóa từng box — chậm hơn cả vẽ mới.</p>
+      </div>
+    </li>
+    <li class="tl-item reveal">
+      <div class="tl-dot danger">4</div>
+      <div class="card tl-card">
+        <div class="tl-tag danger">3 ngày sau: QA trả cả job</div>
+        <p>Không có phản hồi trước QA. Leader không có số đo trước khi giao việc để biết vì sao model sụt.</p>
+      </div>
+    </li>
+  </ol>
+
+  <!-- ================= PROBLEM ================= -->
+  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; lời giải</h2>
+  <blockquote class="big-quote reveal">
+    <span class="q-mark">“</span>
+    Không phải <s>“AI có thay được con người không”</s>, mà là:
+    <b>mỗi frame trước khi mở CVAT, nên giữ toàn bộ, giữ một nửa, hay xóa trắng để gán tay nhanh hơn?</b>
+  </blockquote>
+
+  <div class="pain-grid">
+    <div class="pain-head reveal"><span>Nỗi đau thực tế</span><span></span><span>Giải pháp cốt lõi M31</span></div>
+    <div class="pain-row reveal"><div class="card pain">Đổ bừa AI lên cả ảnh nát lẫn ảnh dễ</div><div class="arrow">➜</div><div class="card sol">L2D Router 3 lối: Full / Hybrid / Manual</div></div>
+    <div class="pain-row reveal"><div class="card pain">Mất công xóa box rác &amp; Anchoring Bias</div><div class="arrow">➜</div><div class="card sol">Auto-Strip: xóa P(FP) ≥ 0.7 hoặc xóa trắng</div></div>
+    <div class="pain-row reveal"><div class="card pain">Lọt lỗi bỏ sót (Silent FN) qua QA</div><div class="arrow">➜</div><div class="card sol">Teacher biên + Heatmap vùng tối</div></div>
+    <div class="pain-row reveal"><div class="card pain">Không biết model yếu ở đâu, đo sai</div><div class="arrow">➜</div><div class="card sol">Domino / TIDE + vá Evaluator AutoCVAT</div></div>
+  </div>
+
+  <h3 class="sub-title reveal">3 tình huống — đếm thao tác sửa (ops)</h3>
+  <div class="grid-3 cases">
+    <article class="card case reveal">
+      <div class="case-top day">☀️ Ban ngày</div>
+      <div class="ops"><span>Dùng AI</span><div class="bar"><i class="good" style="--w:14%"></i></div><b>2</b></div>
+      <div class="ops"><span>Vẽ mới</span><div class="bar"><i style="--w:54%"></i></div><b>14</b></div>
+      <div class="verdict good">→ FULL pre-label</div>
     </article>
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v6M8 21l4-8 4 8M6 10l6 1 6-1"/></svg></div>
-      <h3>Skeleton <code>person_vf17</code></h3>
-      <p>YOLO11 Pose phát hiện 17 khớp, ánh xạ đúng sublabel CVAT kèm cờ <code>outside</code> và preview SVG trực tiếp.</p>
+    <article class="card case reveal">
+      <div class="case-top hy">🌗 Còn lỗi bỏ sót</div>
+      <div class="ops"><span>Hybrid</span><div class="bar"><i class="warn" style="--w:24%"></i></div><b>6</b></div>
+      <div class="ops"><span>Vẽ mới</span><div class="bar"><i style="--w:62%"></i></div><b>16</b></div>
+      <div class="verdict warn">→ HYBRID Xanh/Đỏ/Cam</div>
     </article>
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
-      <h3>7 vùng Face Landmarks</h3>
-      <p>MediaPipe FaceMesh trích xuất lông mày, mắt, sống mũi, môi dưới dạng polyline — chỉ ~15ms trên CPU.</p>
-    </article>
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
-      <h3>Smart Label Resolver</h3>
-      <p>Tự khớp tên nhãn không dấu, sai chính tả hay khác cách viết với nhãn trong project CVAT.</p>
-    </article>
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg></div>
-      <h3>Extension Manifest V3</h3>
-      <p>Widget tự nạp lại trên mọi tab CVAT — nhấn F5 cũng không mất, bật/tắt chỉ bằng một công tắc.</p>
-    </article>
-    <article class="card feature">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-      <h3>Zero-Reload Injection</h3>
-      <p>Đẩy nhãn thẳng vào bộ nhớ CVAT, hiển thị tức thì mà không cần tải lại trang annotation.</p>
+    <article class="card case reveal">
+      <div class="case-top night">🌧️ Đêm mưa</div>
+      <div class="ops"><span>Sửa nhãn</span><div class="bar"><i class="bad" style="--w:100%"></i></div><b>26</b></div>
+      <div class="ops"><span>Vẽ mới</span><div class="bar"><i class="good" style="--w:46%"></i></div><b>12</b></div>
+      <div class="verdict bad">→ MANUAL · vẽ lại</div>
     </article>
   </div>
 
-  <!-- INSTALL -->
-  <h2 class="section-title" id="install">Cài đặt trong 3 bước</h2>
+  <!-- ================= ARCHITECTURE 3D ================= -->
+  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc dự án — mô phỏng 3D</h2>
+  <p class="section-lead reveal">Mỗi khối lập phương là một frame ảnh. Thả frame vào dây chuyền và xem M31 chẩn đoán, gọi Teacher khi cần, rồi Router đẩy frame sang đúng làn trước khi tới CVAT. Kéo để xoay, bấm vào trạm để xem chi tiết.</p>
+
+  <div class="arch reveal" id="arch3d">
+    <div class="arch-canvas" id="arch-canvas"></div>
+    <div class="hud hud-top">
+      <div class="hud-title"><span class="status-dot online pulse"></span> M31 PIPELINE · LIVE</div>
+      <div class="hud-stats">
+        <div><b id="h-total">0</b><span>frame</span></div>
+        <div class="c-full"><b id="h-full">0</b><span>Full</span></div>
+        <div class="c-hy"><b id="h-hy">0</b><span>Hybrid</span></div>
+        <div class="c-man"><b id="h-man">0</b><span>Manual</span></div>
+        <div><b id="h-saved">0</b><span>ops tiết kiệm</span></div>
+      </div>
+    </div>
+    <div class="hud hud-bottom">
+      <div class="hud-btns">
+        <button class="btn btn-primary btn-sm" data-spawn="day">☀️ Thả frame ban ngày</button>
+        <button class="btn btn-primary btn-sm" data-spawn="hybrid" style="background:#fdba74">🌗 Frame sót vật thể</button>
+        <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ Frame đêm mưa</button>
+        <button class="btn btn-secondary btn-sm" id="h-auto">⏸ Tự động</button>
+        <button class="btn btn-secondary btn-sm" id="h-reset-cam" title="Đặt lại góc nhìn">⟲</button>
+      </div>
+      <div class="hud-log" id="h-log">Đang khởi động dây chuyền…</div>
+    </div>
+    <aside class="hud hud-info" id="h-info" hidden>
+      <button class="hud-close" id="h-info-close" aria-label="Đóng">×</button>
+      <div class="hud-info-k" id="h-info-k"></div>
+      <div class="hud-info-t" id="h-info-t"></div>
+      <ul id="h-info-list"></ul>
+      <div class="hud-info-o" id="h-info-o"></div>
+    </aside>
+    <div class="arch-fallback" id="arch-fallback" hidden>
+      <div class="flow">
+        <span>📥 Ảnh + Detector</span><i>➜</i><span>T1 Slice &amp; OOD</span><i>➜</i><span>T2 Chẩn đoán No-GT</span><i>➜</i><span>T3 L2D Router</span><i>➜</i><span>Full / Hybrid / Manual</span><i>➜</i><span>AutoCVAT</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-3 tiers">
+    <article class="card tier reveal"><div class="tier-no">T1</div><h3>Slice &amp; OOD</h3><p>Domino (CLIP/DINOv2), ATC Unlabeled OOD, OpenCV HSV/Laplacian, pHash &amp; box &lt;15px → <code>dataset_audit.json</code></p></article>
+    <article class="card tier reveal"><div class="tier-no">T2</div><h3>Chẩn đoán No-GT</h3><p>2A Light 100% ảnh &lt;2ms: MetaDetect + TIDE + Conformal C90. 2B Teacher (~20% ca biên) RT-DETR / GDINO bắt Silent FN.</p></article>
+    <article class="card tier reveal"><div class="tier-no">T3</div><h3>L2D Router &amp; Output</h3><p><code>routing_manifest.csv</code> → AutoCVAT Widget &amp; Batch CLI (fallback &lt;300ms), báo cáo 20 chỉ số, AL Pool Top-250.</p></article>
+  </div>
+
+  <!-- ================= PLATFORM ================= -->
+  <h2 class="section-title reveal" id="features"><span class="sec-no">04</span> Nền tảng AutoCVAT</h2>
+  <div class="grid-3">
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
+      <h3>Chống lỗi Mixed Content</h3>
+      <p>Proxy qua Service Worker giúp CVAT HTTPS nói chuyện với AI Server <code>127.0.0.1:5000</code>.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v6M8 21l4-8 4 8M6 10l6 1 6-1"/></svg></div>
+      <h3>Skeleton <code>person_vf17</code></h3>
+      <p>YOLO11 Pose 17 khớp, ánh xạ đúng sublabel CVAT kèm cờ <code>outside</code>.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
+      <h3>7 vùng Face Landmarks</h3>
+      <p>MediaPipe FaceMesh trích xuất lông mày, mắt, sống mũi, môi — ~15ms trên CPU.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
+      <h3>Smart Label Resolver</h3>
+      <p>Tự khớp tên nhãn không dấu, sai chính tả với nhãn trong project CVAT.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg></div>
+      <h3>Extension Manifest V3</h3>
+      <p>Widget tự nạp lại trên mọi tab CVAT — F5 không mất, bật/tắt bằng một công tắc.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
+      <h3>Zero-Reload Injection</h3>
+      <p>Đẩy nhãn thẳng vào bộ nhớ CVAT, hiển thị tức thì không cần tải lại trang.</p>
+    </article>
+  </div>
+
+  <!-- ================= TEAM ================= -->
+  <h2 class="section-title reveal" id="team"><span class="sec-no">05</span> Thành viên Team A-005</h2>
+  <div class="team">
+    <article class="card member lead reveal">
+      <div class="avatar"><img src="https://github.com/basduy05.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>BD</span></div>
+      <div class="m-crown">👑 Main Lead</div>
+      <h3>Nguyễn Bá Duy</h3>
+      <a class="m-gh" href="https://github.com/basduy05" target="_blank" rel="noopener">@basduy05</a>
+      <p>Chốt AutoCVAT, API/Plugin Core, fallback &lt;300ms, chủ trì họp 21h15 &amp; release.</p>
+      <div class="m-hours"><i style="--w:100%"></i><span>34h</span></div>
+    </article>
+    <article class="card member lead reveal">
+      <div class="avatar"><img src="https://github.com/hnathpt.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>NA</span></div>
+      <div class="m-crown">👑 ML &amp; QC Lead</div>
+      <h3>Hoàng Nhật Anh</h3>
+      <a class="m-gh" href="https://github.com/hnathpt" target="_blank" rel="noopener">@hnathpt</a>
+      <p>m31_core (P(TP) / Edit / Conformal), L2D Heuristic, Hybrid Xanh/Đỏ/Cam, QC 90 phiên Pilot.</p>
+      <div class="m-hours"><i style="--w:100%"></i><span>34h</span></div>
+    </article>
+    <article class="card member reveal">
+      <div class="avatar"><img src="https://github.com/hungdzbodoi.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>MH</span></div>
+      <div class="m-crown">🧪 Data &amp; Eval</div>
+      <h3>Phạm Mạnh Hùng</h3>
+      <a class="m-gh" href="https://github.com/hungdzbodoi" target="_blank" rel="noopener">@hungdzbodoi</a>
+      <p>Tách scene &amp; holdout, sửa Evaluator + COCOeval, VN Adapter, Domino + Teacher biên.</p>
+      <div class="m-hours"><i style="--w:97%"></i><span>33h</span></div>
+    </article>
+    <article class="card member reveal">
+      <div class="avatar"><img src="https://github.com/dohuykienkansy.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>HK</span></div>
+      <div class="m-crown">⚡ Model &amp; Bench</div>
+      <h3>Đỗ Huy Kiên</h3>
+      <a class="m-gh" href="https://github.com/dohuykienkansy" target="_blank" rel="noopener">@dohuykienkansy</a>
+      <p>Benchmark 3 detector (YOLO11/26/BDD10), Profiler CPU/RAM/Latency, gán Pilot &amp; Replay.</p>
+      <div class="m-hours"><i style="--w:59%"></i><span>20h</span></div>
+    </article>
+    <article class="card member reveal">
+      <div class="avatar"><img src="https://github.com/cuongsher.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>ĐC</span></div>
+      <div class="m-crown">📊 Widget &amp; Report</div>
+      <h3>Nguyễn Đức Cường</h3>
+      <a class="m-gh" href="https://github.com/cuongsher" target="_blank" rel="noopener">@cuongsher</a>
+      <p>Gắn bảng M31 vào Widget AutoCVAT, 30 mẫu demo, Telemetry 20 chỉ số, OPERATIONS.md.</p>
+      <div class="m-hours"><i style="--w:53%"></i><span>18h</span></div>
+    </article>
+  </div>
+
+  <!-- ================= INSTALL ================= -->
+  <h2 class="section-title reveal" id="install"><span class="sec-no">06</span> Cài đặt trong 3 bước</h2>
   <div class="steps">
-    <div class="card step">
-      <h3>Chuẩn bị Python</h3>
-      <p>Cài Python 3.10+ và tick <b>Add Python to PATH</b>. Clone kho mã nguồn từ mã QR bên trên.</p>
-    </div>
-    <div class="card step">
-      <h3>Cài đặt 1-click</h3>
-      <p>Chạy <code>Install_AutoCVAT.bat</code> để tạo môi trường, tải model và khởi động AI Server.</p>
-    </div>
-    <div class="card step">
-      <h3>Nạp Extension</h3>
-      <p>Mở <code>chrome://extensions</code>, bật Developer mode, <b>Load unpacked</b> thư mục <code>AutoCVAT_Extension</code>.</p>
-    </div>
+    <div class="card step reveal"><h3>Chuẩn bị Python</h3><p>Cài Python 3.10+ và tick <b>Add Python to PATH</b>. Clone kho mã nguồn từ mã QR phía trên.</p></div>
+    <div class="card step reveal"><h3>Cài đặt 1-click</h3><p>Chạy <code>Install_AutoCVAT.bat</code> để tạo môi trường, tải model và khởi động AI Server.</p></div>
+    <div class="card step reveal"><h3>Nạp Extension</h3><p>Mở <code>chrome://extensions</code>, bật Developer mode, <b>Load unpacked</b> thư mục <code>AutoCVAT_Extension</code>.</p></div>
   </div>
 
   <footer class="footer-bar">
-    <span class="badge-version">v2.17.0</span>
-    <span>Team A-005 CVAT Engine • Crack The Egg 2026</span>
+    <span class="badge-version">M31 · v2.17.0</span>
+    <span>Team A-005 · Crack The Egg 2026 · <a href="{{TARGET}}" target="_blank" rel="noopener">GitHub</a></span>
   </footer>
-</div>
+</main>
 
-<script>
-(function () {
-  const $ = (id) => document.getElementById(id);
-  const TEXT = {
-    open:   { dot: 'online',  label: 'Đang mở' },
-    full:   { dot: 'offline', label: 'Hết lượt', stamp: 'HẾT LƯỢT', msg: 'Đã đạt giới hạn người quét' },
-    closed: { dot: 'offline', label: 'Đã đóng',  stamp: 'ĐÃ ĐÓNG',  msg: 'Mã QR đang tạm khoá' },
-  };
-  async function refresh() {
-    try {
-      const r = await fetch('/api/status', { cache: 'no-store' });
-      const s = await r.json();
-      const t = TEXT[s.state];
-      $('qr-dot').className = 'status-dot ' + t.dot;
-      $('qr-state').textContent = t.label;
-      $('qr-frame').classList.toggle('is-off', s.state !== 'open');
-      if (t.stamp) { $('qr-stamp').textContent = t.stamp; $('qr-overlay-msg').textContent = t.msg; }
-      const unit = s.count_mode === 'device' ? 'người' : 'lượt';
-      $('qr-tip').textContent = 'Mở camera điện thoại và quét mã để mở kho mã nguồn AutoCVAT.' +
-        (s.count_mode === 'device' ? ' Mỗi thiết bị chỉ tính một lượt — quét lại không mất thêm lượt.' : '');
-      if (s.limit === 0) {
-        $('qr-used').textContent = s.used + ' ' + unit + ' đã quét';
-        $('qr-remaining').textContent = 'Không giới hạn';
-        $('qr-meter').style.width = '100%';
-      } else {
-        $('qr-used').textContent = s.used + ' / ' + s.limit + ' ' + unit;
-        $('qr-remaining').textContent = 'Còn ' + s.remaining + ' lượt';
-        $('qr-meter').style.width = Math.min(100, s.used / s.limit * 100) + '%';
-      }
-    } catch (e) {
-      $('qr-dot').className = 'status-dot';
-      $('qr-state').textContent = 'Mất kết nối';
-    }
-  }
-  refresh();
-  setInterval(refresh, 4000);
-})();
-</script>
+<script src="/static/landing.js?v=5"></script>
+<script type="module" src="/static/arch3d.js?v=6"></script>
 </body>
 </html>
