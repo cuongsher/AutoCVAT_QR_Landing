@@ -62,6 +62,97 @@
   let refreshing = false;
   const now = () => Date.now() + offset;
 
+  /* ---------- Spoiler: hạt li ti bay lượn kiểu Telegram ---------- */
+  function Spoiler(canvas, opts = {}) {
+    const ctx = canvas.getContext('2d');
+    const dpr = Math.min(devicePixelRatio || 1, 2);
+    const color = opts.color || '17,17,17';
+    let W = 0, H = 0, parts = [], running = false, burst = null, raf = 0;
+    function size() {
+      const r = canvas.getBoundingClientRect();
+      if (!r.width) return false;
+      W = r.width; H = r.height;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const n = Math.round(W * H / (opts.density || 26));
+      parts = Array.from({ length: n }, () => ({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - .5) * 14, vy: (Math.random() - .5) * 14,
+        r: Math.random() * 1.1 + .45, a: Math.random(), da: (Math.random() * .8 + .3) * (Math.random() < .5 ? -1 : 1),
+      }));
+      return true;
+    }
+    let last = 0;
+    function frame(t) {
+      raf = requestAnimationFrame(frame);
+      const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
+      ctx.clearRect(0, 0, W, H);
+      let alive = 0;
+      for (const p of parts) {
+        if (burst) {
+          // toả ra từ điểm chạm rồi mờ dần
+          const dx = p.x - burst.x, dy = p.y - burst.y, d = Math.hypot(dx, dy) || 1;
+          const k = Math.max(0, (burst.t - d / 260));
+          p.x += dx / d * 340 * dt * (k > 0 ? 1 : 0); p.y += dy / d * 340 * dt * (k > 0 ? 1 : 0);
+          p.a -= k > 0 ? dt * 2.6 : 0;
+        } else {
+          p.x += p.vx * dt; p.y += p.vy * dt;
+          if (Math.random() < .02) { p.vx += (Math.random() - .5) * 8; p.vy += (Math.random() - .5) * 8; }
+          p.vx = Math.max(-16, Math.min(16, p.vx)); p.vy = Math.max(-16, Math.min(16, p.vy));
+          if (p.x < 0) p.x += W; if (p.x > W) p.x -= W; if (p.y < 0) p.y += H; if (p.y > H) p.y -= H;
+          p.a += p.da * dt; if (p.a > 1 || p.a < .15) p.da *= -1;
+        }
+        if (p.a > 0) {
+          alive++;
+          ctx.fillStyle = `rgba(${color},${Math.max(0, Math.min(1, p.a)).toFixed(3)})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
+        }
+      }
+      if (burst) { burst.t += dt; if (!alive || burst.t > 1.4) { stop(); burst.done && burst.done(); burst = null; } }
+    }
+    function start() { if (running) return; if (!size()) { setTimeout(start, 120); return; } running = true; last = 0; raf = requestAnimationFrame(frame); }
+    function stop() { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, W, H); }
+    function reveal(x, y, done) {
+      if (!running || reduce) { stop(); done && done(); return; }
+      burst = { x: x ?? W / 2, y: y ?? H / 2, t: 0, done };
+    }
+    addEventListener('resize', () => { if (running && !burst) size(); });
+    return { start, stop, reveal, get running() { return running; } };
+  }
+
+  const qrFrame = $('qr-frame');
+  const qrSpoiler = Spoiler($('qr-spoiler'), { density: 22 });
+  const waitSpoiler = Spoiler($('wait-spoiler'), { density: 40, color: '120,53,15' });
+  let revealed = false;
+  function setRevealed(on, ev) {
+    revealed = on;
+    $('qr-toggle').textContent = on ? '🙈 Ẩn mã QR' : '👁 Hiện mã QR';
+    if (on) {
+      loadQr();
+      const r = $('qr-spoiler').getBoundingClientRect();
+      const x = ev && ev.clientX ? ev.clientX - r.left : undefined, y = ev && ev.clientY ? ev.clientY - r.top : undefined;
+      qrFrame.classList.remove('is-hidden');
+      qrFrame.classList.add('revealing');
+      qrSpoiler.reveal(x, y, () => qrFrame.classList.remove('revealing'));
+    } else {
+      qrFrame.classList.remove('revealing');
+      qrFrame.classList.add('is-hidden');
+      $('qr-img').removeAttribute('src');
+      shownVer = null;
+      qrSpoiler.start();
+    }
+  }
+  $('qr-reveal-hit').addEventListener('click', (e) => setRevealed(true, e));
+  $('qr-toggle').addEventListener('click', (e) => setRevealed(!revealed, e));
+
+  let shownVer = null;
+  function loadQr() {
+    if (!status || status.view !== 'open') return;
+    if (shownVer === status.qr_ver && $('qr-img').getAttribute('src')) return;
+    shownVer = status.qr_ver;
+    $('qr-img').src = '/qr.svg?v=' + status.qr_ver; // đổi URL khi mã được thay -> tải mã mới
+  }
+
   const MSG = {
     scanned: ['✓', 'Bạn đã quét mã rồi', 'Mỗi thiết bị chỉ được quét một lần — nhường lượt cho người khác nhé!', 'done'],
     full:    ['⛔', 'Đã hết lượt quét', 'Mã QR đã đạt giới hạn số người quét.', 'off'],
@@ -102,12 +193,17 @@
     col.classList.toggle('is-open', s.view === 'open');
 
     if (mode === 'open') {
-      const img = $('qr-img');
-      if (!img.getAttribute('src')) img.src = '/qr.svg';
       if (prev !== 'open') openSeenAt = now();
+      if (revealed) loadQr();
+      else if (!qrSpoiler.running) qrSpoiler.start();
     } else {
       $('qr-img').removeAttribute('src'); // không để lộ mã khi chưa mở / đã quét
+      shownVer = null;
+      qrSpoiler.stop();
     }
+    if (mode === 'scheduled') waitSpoiler.start(); else waitSpoiler.stop();
+    $('rotate-note').hidden = !s.auto_rotate;
+    pollEvery(s.auto_rotate && mode === 'open' ? 2000 : 4000);
     if (mode === 'message') {
       const [icon, title, text, cls] = MSG[s.view];
       $('msg-icon').textContent = icon;
@@ -175,8 +271,13 @@
     }
   }, 8000);
 
+  let pollTimer = 0, pollMs = 0;
+  function pollEvery(ms) {
+    if (ms === pollMs) return;
+    pollMs = ms; clearInterval(pollTimer); pollTimer = setInterval(refresh, ms);
+  }
   refresh();
-  setInterval(refresh, 4000);
+  pollEvery(4000);
   setInterval(tick, 250);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
 })();

@@ -7,7 +7,7 @@
 <meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=3">
-<link rel="stylesheet" href="/static/landing.css?v=5">
+<link rel="stylesheet" href="/static/landing.css?v=6">
 <script type="importmap">
 { "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -88,11 +88,17 @@
 
         <!-- trạng thái: đang mở -->
         <div class="qr-panel" data-panel="open">
-          <div class="qr-frame pop">
-            <img id="qr-img" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT trên GitHub" width="280" height="280">
+          <div class="qr-frame pop is-hidden" id="qr-frame">
+            <img id="qr-img" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT + M31" width="280" height="280">
+            <canvas class="spoiler" id="qr-spoiler" aria-hidden="true"></canvas>
+            <button class="spoiler-hit" id="qr-reveal-hit" type="button">
+              <span class="spoiler-pill">👁 Chạm để hiện mã</span>
+            </button>
             <i class="scanline"></i>
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
           </div>
+          <button class="btn btn-secondary btn-sm qr-toggle" id="qr-toggle" type="button">👁 Hiện mã QR</button>
+          <div class="rotate-note" id="rotate-note" hidden>🔄 Mã tự đổi sau mỗi lượt quét</div>
           <div class="closing" id="closing" hidden>
             <div class="closing-row"><span>Mã đóng sau</span><b id="close-cd">--:--</b></div>
             <div class="meter thin"><i id="close-meter"></i></div>
@@ -102,6 +108,7 @@
         <!-- trạng thái: chờ mở -->
         <div class="qr-panel" data-panel="scheduled">
           <div class="wait-box">
+            <canvas class="spoiler soft" id="wait-spoiler" aria-hidden="true"></canvas>
             <div class="wait-title">Mã QR sẽ hiển thị sau</div>
             <div class="countdown" id="open-cd">
               <div class="cd"><b data-u="h">00</b><small>giờ</small></div>
@@ -314,44 +321,29 @@
   <h2 class="section-title reveal" id="team"><span class="sec-no">05</span> Thành viên Team A-005</h2>
   <div class="team">
     <article class="card member lead reveal">
-      <div class="avatar"><img src="https://github.com/basduy05.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>BD</span></div>
-      <div class="m-crown">👑 Main Lead</div>
+      <div class="avatar"><img src="/static/team/duy.jpg" alt="Ảnh Nguyễn Bá Duy" loading="lazy" onerror="this.remove()"><span>BD</span></div>
       <h3>Nguyễn Bá Duy</h3>
-      <a class="m-gh" href="https://github.com/basduy05" target="_blank" rel="noopener">@basduy05</a>
-      <p>Chốt AutoCVAT, API/Plugin Core, fallback &lt;300ms, chủ trì họp 21h15 &amp; release.</p>
-      <div class="m-hours"><i style="--w:100%"></i><span>34h</span></div>
+      <div class="m-role lead">👑 Leader</div>
     </article>
-    <article class="card member lead reveal">
-      <div class="avatar"><img src="https://github.com/hnathpt.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>NA</span></div>
-      <div class="m-crown">👑 ML &amp; QC Lead</div>
+    <article class="card member reveal">
+      <div class="avatar"><img src="/static/team/nhatanh.jpg" alt="Ảnh Hoàng Nhật Anh" loading="lazy" onerror="this.remove()"><span>NA</span></div>
       <h3>Hoàng Nhật Anh</h3>
-      <a class="m-gh" href="https://github.com/hnathpt" target="_blank" rel="noopener">@hnathpt</a>
-      <p>m31_core (P(TP) / Edit / Conformal), L2D Heuristic, Hybrid Xanh/Đỏ/Cam, QC 90 phiên Pilot.</p>
-      <div class="m-hours"><i style="--w:100%"></i><span>34h</span></div>
+      <div class="m-role">Member</div>
     </article>
     <article class="card member reveal">
-      <div class="avatar"><img src="https://github.com/hungdzbodoi.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>MH</span></div>
-      <div class="m-crown">🧪 Data &amp; Eval</div>
+      <div class="avatar"><img src="/static/team/hung.jpg" alt="Ảnh Phạm Mạnh Hùng" loading="lazy" onerror="this.remove()"><span>MH</span></div>
       <h3>Phạm Mạnh Hùng</h3>
-      <a class="m-gh" href="https://github.com/hungdzbodoi" target="_blank" rel="noopener">@hungdzbodoi</a>
-      <p>Tách scene &amp; holdout, sửa Evaluator + COCOeval, VN Adapter, Domino + Teacher biên.</p>
-      <div class="m-hours"><i style="--w:97%"></i><span>33h</span></div>
+      <div class="m-role">Member</div>
     </article>
     <article class="card member reveal">
-      <div class="avatar"><img src="https://github.com/dohuykienkansy.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>HK</span></div>
-      <div class="m-crown">⚡ Model &amp; Bench</div>
+      <div class="avatar"><img src="/static/team/kien.jpg" alt="Ảnh Đỗ Huy Kiên" loading="lazy" onerror="this.remove()"><span>HK</span></div>
       <h3>Đỗ Huy Kiên</h3>
-      <a class="m-gh" href="https://github.com/dohuykienkansy" target="_blank" rel="noopener">@dohuykienkansy</a>
-      <p>Benchmark 3 detector (YOLO11/26/BDD10), Profiler CPU/RAM/Latency, gán Pilot &amp; Replay.</p>
-      <div class="m-hours"><i style="--w:59%"></i><span>20h</span></div>
+      <div class="m-role">Member</div>
     </article>
     <article class="card member reveal">
-      <div class="avatar"><img src="https://github.com/cuongsher.png?size=160" alt="" loading="lazy" onerror="this.remove()"><span>ĐC</span></div>
-      <div class="m-crown">📊 Widget &amp; Report</div>
+      <div class="avatar"><img src="/static/team/cuong.jpg" alt="Ảnh Nguyễn Đức Cường" loading="lazy" onerror="this.remove()"><span>ĐC</span></div>
       <h3>Nguyễn Đức Cường</h3>
-      <a class="m-gh" href="https://github.com/cuongsher" target="_blank" rel="noopener">@cuongsher</a>
-      <p>Gắn bảng M31 vào Widget AutoCVAT, 30 mẫu demo, Telemetry 20 chỉ số, OPERATIONS.md.</p>
-      <div class="m-hours"><i style="--w:53%"></i><span>18h</span></div>
+      <div class="m-role">Member</div>
     </article>
   </div>
 
@@ -365,11 +357,11 @@
 
   <footer class="footer-bar">
     <span class="badge-version">M31 · v2.17.0</span>
-    <span>Team A-005 · Crack The Egg 2026 · <a href="{{TARGET}}" target="_blank" rel="noopener">GitHub</a></span>
+    <span>Team A-005 · Crack The Egg 2026</span>
   </footer>
 </main>
 
-<script src="/static/landing.js?v=5"></script>
+<script src="/static/landing.js?v=6"></script>
 <script type="module" src="/static/arch3d.js?v=6"></script>
 </body>
 </html>

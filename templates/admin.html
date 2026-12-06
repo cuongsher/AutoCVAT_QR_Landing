@@ -146,6 +146,13 @@
         </div>
 
         <div class="card">
+          <label class="toggle-row" for="auto-rotate">
+            <span>🔄 Tự đổi mã sau mỗi lượt quét<small>Mã cũ còn dùng được 10 giây (tránh lỗi khi 2 người quét cùng lúc). Ảnh chụp lại mã sẽ không dùng được.</small></span>
+            <input id="auto-rotate" class="switch" type="checkbox" role="switch">
+          </label>
+        </div>
+
+        <div class="card">
           <div class="card-title">⏱ Hẹn giờ &amp; đếm ngược</div>
           <div class="sched-now" id="sched-now">Không có lịch — mã mở/đóng theo công tắc.</div>
           <form class="sched-form" id="sched-form">
@@ -269,7 +276,9 @@
     $('used-text').textContent = s.limit ? `${s.used} / ${s.limit} ${unit}` : `${s.used} ${unit}`;
     $('remain-text').textContent = s.limit ? `Còn ${s.remaining}` : 'Không giới hạn';
     $('meter').style.width = s.limit ? Math.min(100, s.used / s.limit * 100) + '%' : '100%';
+    if ($('scan-url').textContent !== s.scan_url) $('qr-img').src = '/qr.svg?v=' + s.qr_ver;
     $('scan-url').textContent = s.scan_url;
+    $('auto-rotate').checked = !!s.auto_rotate;
     $('target-url').textContent = s.target_url;
     $('k-devices').textContent = s.devices;
     $('k-scans').textContent = s.scan_total;
@@ -321,6 +330,8 @@
 
   $('enabled').addEventListener('change', (e) =>
     update({ enabled: e.target.checked }, e.target.checked ? 'Đã MỞ mã QR' : 'Đã ĐÓNG mã QR'));
+  $('auto-rotate').addEventListener('change', (e) =>
+    update({ auto_rotate: e.target.checked }, e.target.checked ? 'Bật tự đổi mã sau mỗi lượt quét' : 'Tắt tự đổi mã'));
   $('limit-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const v = parseInt($('limit').value, 10);

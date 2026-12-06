@@ -41,6 +41,7 @@ TARGET_URL = "https://github.com/basduy05/tool_auto_labeling_cvat.git"
 COOKIE_NAME = "acq_id"
 MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
+ROTATE_GRACE = 10  # giay ma cu con dung duoc sau khi tu dong doi
 
 
 def _default_state() -> dict:
@@ -51,6 +52,8 @@ def _default_state() -> dict:
         "open_at": None,         # epoch giay; None = mo ngay
         "close_at": None,        # epoch giay; None = khong tu dong
         "code": secrets.token_urlsafe(6),
+        "auto_rotate": False,    # doi ma QR sau moi luot quet thanh cong
+        "prev_codes": [],        # [{code, until}] ma cu con hieu luc vai giay (an toan khi 2 nguoi quet cung luc)
         "admin_keys": [],        # [{id, label, hash}]
         "admin_salt": secrets.token_hex(8),
         "scanners": {},          # device_id -> {first, last, hits, ua}
@@ -176,6 +179,8 @@ def public_status(st: dict, device: str | None = None) -> dict:
         "close_at": st["close_at"],
         "server_now": now,
         "scanned": bool(device and st["count_mode"] == "device" and device in st["scanners"]),
+        "auto_rotate": st["auto_rotate"],
+        "qr_ver": hashlib.sha1(st["code"].encode()).hexdigest()[:8],
     }
 
 
@@ -327,6 +332,8 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"error": "Giới hạn phải là số nguyên ≥ 0"}, 400)
                 if body.get("count_mode") in ("device", "scan"):
                     st["count_mode"] = body["count_mode"]
+                if "auto_rotate" in body:
+                    st["auto_rotate"] = bool(body["auto_rotate"])
             elif action == "schedule":
                 try:
                     if body.get("clear"):
@@ -347,6 +354,7 @@ class Handler(BaseHTTPRequestHandler):
                 st.update(scanners={}, scan_total=0, denied_total=0, log=[])
             elif action == "rotate":
                 st["code"] = secrets.token_urlsafe(6)
+                st["prev_codes"] = []
             elif action == "key-add":
                 label = str(body.get("label") or "").strip()[:40]
                 key = str(body.get("key") or "")
@@ -388,7 +396,9 @@ class Handler(BaseHTTPRequestHandler):
 
         with _lock:
             st = STORE.load()
-            if code != st["code"]:
+            st["prev_codes"] = [c for c in st["prev_codes"] if c["until"] > now]
+            valid = code == st["code"] or any(c["code"] == code for c in st["prev_codes"])
+            if not valid:
                 result = "invalid"
             else:
                 p = phase(st, now)
@@ -401,6 +411,9 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     result = "ok"
                     st["scan_total"] += 1
+                    if st["auto_rotate"]:
+                        st["prev_codes"].append({"code": st["code"], "until": now + ROTATE_GRACE})
+                        st["code"] = secrets.token_urlsafe(6)
 
             if result == "ok":
                 rec = st["scanners"].setdefault(device, {"first": vn_time(now), "hits": 0, "ua": ua})
