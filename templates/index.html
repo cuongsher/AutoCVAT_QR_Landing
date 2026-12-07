@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>M31: Auto-Label Correction Estimator — Team A-005</title>
-<meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
+<title>M31: Adaptive Auto-Label Parameter Estimator — Team A-005</title>
+<meta name="description" content="M31 v2.23.0: Adaptive Auto-Label Parameter Estimator & Unbiased Evaluation Pipeline trên nền tảng AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
 <link rel="stylesheet" href="/static/landing.css?v=16">
@@ -125,15 +125,15 @@
   <section class="hero">
     <div class="hero-copy">
       <div class="chip-row reveal">
-        <span class="chip"><span class="status-dot online pulse"></span> Data-Centric AI 2026</span>
-        <span class="chip">AutoCVAT <span class="badge-version">v2.17.0</span></span>
+        <span class="chip"><span class="status-dot online pulse"></span> Data-Centric AI 2026 · 2D Detection</span>
+        <span class="chip">AutoCVAT + M31 <span class="badge-version">v2.23.0</span></span>
       </div>
       <h1 class="hero-title">
-        <span class="line"><span class="word">M31:</span> <span class="word">Auto-Label</span></span>
-        <span class="line"><span class="word hl">Correction</span> <span class="word">Estimator</span></span>
+        <span class="line"><span class="word">M31:</span> <span class="word">Adaptive</span></span>
+        <span class="line"><span class="word hl">Parameter</span> <span class="word">Estimator</span></span>
       </h1>
-      <p class="hero-sub reveal">Ước lượng pre-label sửa nhiều: <b class="mark">Model</b> hay <b class="mark mark-dark">Manual</b>?</p>
-      <p class="lead reveal">Trước khi một frame được mở trên CVAT, M31 chẩn đoán rủi ro <b>không cần ground-truth</b> và quyết định: giữ toàn bộ pre-label, giữ một nửa, hay xóa trắng để gán tay nhanh hơn — tích hợp thẳng vào AutoCVAT.</p>
+      <p class="hero-sub reveal">Batch mới vào CVAT: set <b class="mark">Top-3 tham số</b> nào để người gán nhanh nhất?</p>
+      <p class="lead reveal">Không cần ground-truth và không thử mù brute-force, M31 khai phá đặc tính dữ liệu (<b>Data Mining</b>), đối chiếu <b>Hồ sơ điểm yếu mô hình</b> và đề xuất <b>Top-3 cấu hình tham số pre-label</b> (<code>τ_conf, t_keep, t_drop, τ_route</code>) nhằm giảm tối đa công sửa mà không gây Negative Gain — tích hợp khép kín vào AutoCVAT.</p>
       <div class="cta-row reveal">
         <a class="btn btn-primary" href="#qr">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
@@ -145,10 +145,10 @@
         </a>
       </div>
       <div class="stats reveal">
-        <div class="stat"><b><span data-count="50">0</span>–<span data-count="80">0</span>%</b><span>chi phí CV nằm ở gán nhãn</span></div>
-        <div class="stat"><b>&lt;<span data-count="2">0</span>ms</b><span>chẩn đoán mỗi ảnh</span></div>
-        <div class="stat"><b><span data-count="3">0</span> lối</b><span>Full · Hybrid · Manual</span></div>
-        <div class="stat"><b><span data-count="139">0</span>h</b><span>5 thành viên · 25 task</span></div>
+        <div class="stat"><b><span data-count="4">0</span> trụ cột</b><span>Curator · Mining · Top-K · Pilot</span></div>
+        <div class="stat"><b>Top-<span data-count="3">0</span></b><span>tham số θ thích ứng theo batch</span></div>
+        <div class="stat"><b>K=<span data-count="10">0</span></b><span>cụm K-Means + duyệt mắt không bias</span></div>
+        <div class="stat"><b><span data-count="150">0</span>+</b><span>pytest · 5 thành viên · BDD100K</span></div>
       </div>
     </div>
 
@@ -212,8 +212,8 @@
 
   <div class="marquee reveal" aria-hidden="true">
     <div class="marquee-track">
-      <span>L2D Router</span><span>MetaDetect</span><span>TIDE 6 lỗi</span><span>Conformal C90</span><span>Silent FN</span><span>Domino / ATC</span><span>Hybrid Xanh · Đỏ · Cam</span><span>Edit Burden</span><span>AutoCVAT Widget</span><span>Fallback &lt;300ms</span>
-      <span>L2D Router</span><span>MetaDetect</span><span>TIDE 6 lỗi</span><span>Conformal C90</span><span>Silent FN</span><span>Domino / ATC</span><span>Hybrid Xanh · Đỏ · Cam</span><span>Edit Burden</span><span>AutoCVAT Widget</span><span>Fallback &lt;300ms</span>
+      <span>Unbiased K-Means Curator</span><span>Data Mining ↔ Weakness Profile</span><span>Top-K Parameter Estimator</span><span>LW-Conformal &amp; CRC</span><span>Domain-Shift Batches S1/S2/S3</span><span>Tiered Cross-over Pilot</span><span>2D Object Detection (Pipeline B)</span><span>5-Stage Telemetry</span><span>Zero-GT Guard</span><span>AutoCVAT v2.23.0</span>
+      <span>Unbiased K-Means Curator</span><span>Data Mining ↔ Weakness Profile</span><span>Top-K Parameter Estimator</span><span>LW-Conformal &amp; CRC</span><span>Domain-Shift Batches S1/S2/S3</span><span>Tiered Cross-over Pilot</span><span>2D Object Detection (Pipeline B)</span><span>5-Stage Telemetry</span><span>Zero-GT Guard</span><span>AutoCVAT v2.23.0</span>
     </div>
   </div>
 
@@ -347,22 +347,27 @@
   </ol>
 
   <!-- ================= PROBLEM ================= -->
-  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; lời giải</h2>
+  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; 4 trụ cột M31 v2.23</h2>
   <blockquote class="big-quote reveal">
     <span class="q-mark">“</span>
-    Không phải <s>“AI có thay được con người không”</s>, mà là:
-    <b>mỗi frame trước khi mở CVAT, nên giữ toàn bộ, giữ một nửa, hay xóa trắng để gán tay nhanh hơn?</b>
+    Không phải <s>“khóa cứng 1 ngưỡng tĩnh cho mọi lô ảnh”</s> hay <s>“thử mù brute-force từng bước 0.05”</s>, mà là:
+    <b>với một batch dữ liệu 2D mới sắp đưa lên CVAT, set Top-3 tham số pre-label nào để người gán làm nhanh nhất mà không gây Negative Gain?</b>
   </blockquote>
 
   <div class="pain-grid">
-    <div class="pain-head reveal"><span>Nỗi đau thực tế</span><span></span><span>Giải pháp cốt lõi M31</span></div>
-    <div class="pain-row reveal"><div class="card pain">Đổ bừa AI lên cả ảnh nát lẫn ảnh dễ</div><div class="arrow">➜</div><div class="card sol">L2D Router 3 lối: Full / Hybrid / Manual</div></div>
-    <div class="pain-row reveal"><div class="card pain">Mất công xóa box rác &amp; Anchoring Bias</div><div class="arrow">➜</div><div class="card sol">Auto-Strip: xóa P(FP) ≥ 0.7 hoặc xóa trắng</div></div>
-    <div class="pain-row reveal"><div class="card pain">Lọt lỗi bỏ sót (Silent FN) qua QA</div><div class="arrow">➜</div><div class="card sol">Teacher biên + Heatmap vùng tối</div></div>
-    <div class="pain-row reveal"><div class="card pain">Không biết model yếu ở đâu, đo sai</div><div class="arrow">➜</div><div class="card sol">Domino / TIDE + vá Evaluator AutoCVAT</div></div>
+    <div class="pain-head reveal"><span>Khoảng lệch thực tế</span><span></span><span>4 trụ cột giải pháp M31 v2.23</span></div>
+    <div class="pain-row reveal"><div class="card pain">Khóa cứng 1 ngưỡng tĩnh (v2.22 đẩy 85% ảnh Tune về Manual)</div><div class="arrow">➜</div><div class="card sol">Top-K Parameter Estimator (Surrogate + LW-Conformal/CRC) đề xuất Top-3 bộ tham số θ</div></div>
+    <div class="pain-row reveal"><div class="card pain">Chọn tập Test/Pilot ngẫu nhiên dễ bias, lọc tay 100% không scale 100k ảnh</div><div class="arrow">➜</div><div class="card sol">Unbiased Curator: dHash + Embedding/CLIP + K-Means (K=10) + Human Review Gate</div></div>
+    <div class="pain-row reveal"><div class="card pain">Data Mining rời rạc, không nối vào quyết định chọn tham số cho batch mới</div><div class="arrow">➜</div><div class="card sol">Batch Attribute Mining ↔ Model Weakness Profile + 3 Domain-Shift Batches (S1/S2/S3)</div></div>
+    <div class="pain-row reveal"><div class="card pain">Pilot 90 phiên quá nặng (0% hoàn thành), thiếu số liệu TimeSaved thực tế</div><div class="arrow">➜</div><div class="card sol">Tiered Cross-over Human Pilot: Tầng 1 chạy ngay 10 frame không bias (5 Trái / 5 Phải)</div></div>
   </div>
 
-  <h3 class="sub-title reveal">3 tình huống — đếm thao tác sửa (ops)</h3>
+  <div class="tips reveal" style="margin-top:16px">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+    <div><b>Phạm vi khóa v2.23.0 (Pipeline B — 2D Object Detection, BDD100K 10 lớp):</b> Tách bạch khỏi Segmentation (Pipeline A) theo <i>nguyên lý biến thiên ngược chiều</i> (tăng ngưỡng conf giảm FP ở BBox nhưng làm vỡ biên mask ở Segmentation). Hạ tầng <b>SAM 3 FP16 Colab Host v1.3.0</b> đã hoàn thiện kỹ thuật và chủ động đóng băng sang <i>Future Work</i> để dồn lực vào 4 trụ cột cốt lõi.</div>
+  </div>
+
+  <h3 class="sub-title reveal">3 lát cắt Domain-Shift — so sánh thao tác sửa (ops)</h3>
   <div class="grid-3 cases">
     <article class="card case reveal">
       <div class="case-top day">☀️ Ban ngày</div>
@@ -385,8 +390,8 @@
   </div>
 
   <!-- ================= ARCHITECTURE ================= -->
-  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc mô hình</h2>
-  <p class="section-lead reveal">Ba góc nhìn về cùng một hệ thống: <b>chơi</b> sơ đồ luồng để thấy một frame đi qua M31 thế nào, xem <b>kiến trúc tổng thể</b> từ CVAT tới m31_core, và đọc <b>chi tiết từng mô hình</b> kèm thông số, số liệu Tune và trạng thái review.</p>
+  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc mô hình v2.23</h2>
+  <p class="section-lead reveal">Ba góc nhìn về vòng lặp khép kín <b>Data Mining → Top-K Parameter Estimation → Cross-over Human Eval</b>: <b>chơi</b> sơ đồ luồng 3 lối, xem <b>kiến trúc tổng thể</b> từ CVAT tới <code>m31_core</code>, và đọc <b>chi tiết từng mô hình &amp; trụ cột v2.23</b> kèm trạng thái nghiệm thu trung thực.</p>
 
   <div class="arch-tabs reveal" role="tablist" aria-label="Kiến trúc mô hình">
     <button class="arch-tab is-active" role="tab" aria-selected="true" data-tab="flow">🎮 Sơ đồ luồng</button>
@@ -442,7 +447,7 @@
   <div class="arch-pane" data-pane="models" role="tabpanel" hidden>
     <div class="model-filter" id="model-filter"></div>
     <div class="models" id="models"></div>
-    <p class="model-note">Số liệu lấy từ báo cáo T-03, T-13 và T-14 trong <code>build_phase/reports</code>. Đây là kết quả trên tập Tune/Calib, <b>chưa</b> phải kết quả Test/Pilot; T-13/T-14 đang chờ peer review.</p>
+    <p class="model-note"><b>Kỷ luật liêm chính khoa học (v2.23.0):</b> Số liệu baseline (T-03, T-13, T-14) đo trên tập Tune/Calib; các hạng mục <b>Top-K Proof (S1/S2/S3)</b>, <b>Cross-over Pilot Tầng 1 (10 frame)</b> và <b>Locked Test 300 ảnh</b> được gắn nhãn rõ là <i>Đang thực thi (Sprint P0–P2)</i> — không điền trước số liệu khi chưa có log JSON chạy thật.</p>
   </div>
 
   <!-- ================= PLATFORM ================= -->
@@ -495,12 +500,12 @@
   </div>
 
   <footer class="footer-bar">
-    <span class="badge-version">M31 · v2.17.0</span>
+    <span class="badge-version">M31 · v2.23.0</span>
     <span>Team A-005 · Crack The Egg 2026</span>
   </footer>
 </main>
 
 <script src="/static/landing.js?v=13"></script>
-<script src="/static/arch.js?v=20"></script>
+<script src="/static/arch.js?v=21"></script>
 </body>
 </html>
