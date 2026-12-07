@@ -6,15 +6,16 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 
 export function createRunner(api) {
   const { box, SCEN, Q, ROUTE_NAME } = api;
+  const sfx = api.sfx || { spawn() {}, jump() {}, block() {}, ring() {}, scan() {}, route() {}, boost() {}, finish() {}, click() {} };
   const COL = { full: '#22c55e', hybrid: '#fb923c', manual: '#ef4444', main: '#60a5fa' };
 
   /* ---------- khung vẽ ---------- */
   const el = document.createElement('div'); el.className = 'game3d';
   const layer = document.createElement('div'); layer.className = 'game-layer game-layer3d';
   const ref = box.querySelector(':scope > .game-layer'); box.insertBefore(el, ref); ref.after(layer);
-  const renderer = new T.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
   el.appendChild(renderer.domElement);
   const scene = new T.Scene();
@@ -29,16 +30,17 @@ export function createRunner(api) {
   scene.add(new T.HemisphereLight(0xffffff, 0x5b8c3a, 1.2));
   const sun = new T.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-30, 60, 40); sun.target.position.set(10, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 60, bottom: -60, near: 1, far: 220 });
-  sun.shadow.bias = -0.0004;
+  sun.shadow.bias = -0.0012;
+  sun.shadow.normalBias = 0.08;
   scene.add(sun, sun.target);
 
   const lam = (c, o) => new T.MeshLambertMaterial(Object.assign({ color: c }, o || {}));
   const boxG = (w, h, d, m) => new T.Mesh(new T.BoxGeometry(w, h, d), m);
   const pick = [];
-  const add = (m, id, parent) => {
-    m.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const add = (m, id, parent, cast = true) => {
+    m.traverse((o) => { if (o.isMesh) { o.castShadow = cast; o.receiveShadow = true; } });
     if (id) { m.userData.id = id; pick.push(m); }
     (parent || scene).add(m); return m;
   };
@@ -70,11 +72,11 @@ export function createRunner(api) {
   // nước phía xa
   const water = new T.Mesh(new T.PlaneGeometry(480, 140), lam('#38bdf8'));
   water.rotation.x = -Math.PI / 2; water.position.set(0, groundY + 0.05, -150); scene.add(water);
-  // đồi, cây, mây
+  // đồi, cây, mây (nền trang trí không cần đổ bóng để giữ 60fps mượt)
   const hillM = lam('#22c55e');
   for (const [x, z, r] of [[-60, -60, 22], [-10, -75, 28], [45, -65, 24], [95, -55, 20], [-80, 30, 16], [110, 25, 18], [20, 60, 20]]) {
-    const h = new T.Mesh(new T.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), hillM);
-    h.scale.y = 0.6; h.position.set(x, groundY, z); add(h);
+    const h = new T.Mesh(new T.SphereGeometry(r, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), hillM);
+    h.scale.y = 0.6; h.position.set(x, groundY, z); add(h, null, null, false);
   }
   function palm(x, z, s) {
     const g = new T.Group();
@@ -84,7 +86,7 @@ export function createRunner(api) {
       leaf.position.set(Math.cos(i * 1.256) * 1.8, 8.6, Math.sin(i * 1.256) * 1.8);
       leaf.rotation.y = -i * 1.256; leaf.rotation.z = -0.35; g.add(leaf);
     }
-    g.scale.setScalar(s); g.position.set(x, groundY, z); add(g);
+    g.scale.setScalar(s); g.position.set(x, groundY, z); add(g, null, null, false);
   }
   [[-52, -14, 1], [-30, 16, 0.9], [-8, -18, 1.1], [20, 22, 1], [44, -24, 1.2], [80, 20, 1], [86, -20, 0.9], [-64, 12, 1.1]].forEach((p) => palm(...p));
   const cloudM = lam('#ffffff', { emissive: '#ffffff', emissiveIntensity: 0.3 });
@@ -97,16 +99,21 @@ export function createRunner(api) {
 
   /* ---------- đường chạy ---------- */
   const v3 = (a) => new T.Vector3(a[0], a[1], a[2]);
-  const START = new T.Vector3(-46, 0, 0), SPLIT = new T.Vector3(12, 0, 0);
+  const START = new T.Vector3(-46, 0, 0), SPLIT = new T.Vector3(10, 0, 0);
   const MAIN = new T.LineCurve3(START, SPLIT);
   const cat = (pts) => new T.CatmullRomCurve3(pts.map(v3), false, 'centripetal');
   const BR = {
-    full: cat([[12, 0, 0], [16, 0, -1.2], [21, 0.5, -5], [26, 1.6, -8.4], [31, 2.8, -9.8], [36, 3.2, -10], [50, 3.2, -10], [66, 3.2, -10]]),
-    hybrid: cat([[12, 0, 0], [16, 0, 0.3], [23, 0.4, 1.6], [31, 0.8, 1.2], [39, 0.8, -0.8], [47, 0.8, -0.6], [55, 0.8, 0], [66, 0.8, 0]]),
-    manual: cat([[12, 0, 0], [15, 0, 0.6], [19, -0.6, 2.8], [23, -2, 5.6], [27, -3.4, 8.2], [31, -4, 9.6], [38, -4, 10], [50, -4, 10], [66, -4, 10]]),
+    full: cat([[13.2, -0.01, -2.5], [15.2, 0, -2.5], [20, 0.3, -4.0], [26, 1.3, -7.2], [32, 2.5, -9.5], [36, 3.2, -10], [50, 3.2, -10], [67.3, 3.2, -10]]),
+    hybrid: cat([[13.2, -0.01, 0], [15.5, 0, 0], [22, 0.15, 0], [29, 0.55, 0], [36, 0.8, 0], [50, 0.8, 0], [67.3, 0.8, 0]]),
+    manual: cat([[13.2, -0.01, 2.5], [15.2, 0, 2.5], [20, -0.4, 4.0], [26, -1.8, 7.2], [32, -3.3, 9.5], [36, -4.0, 10], [50, -4.0, 10], [67.3, -4.0, 10]]),
+  };
+  const JOIN = {
+    full: cat([[10, 0, 0], [11.6, 0, -1.25], [13.2, -0.01, -2.5]]),
+    hybrid: new T.LineCurve3(new T.Vector3(10, 0, 0), new T.Vector3(13.2, -0.01, 0)),
+    manual: cat([[10, 0, 0], [11.6, 0, 1.25], [13.2, -0.01, 2.5]]),
   };
   const ROUTE = {};
-  for (const r in BR) { const p = new T.CurvePath(); p.add(MAIN); p.add(BR[r]); ROUTE[r] = p; }
+  for (const r in BR) { const p = new T.CurvePath(); p.add(MAIN); p.add(JOIN[r]); p.add(BR[r]); ROUTE[r] = p; }
   const MAIN_LEN = MAIN.getLength();
 
   // khung song song (parallel transport) để đường chạy không bị xoắn trong vòng loop
@@ -166,25 +173,42 @@ export function createRunner(api) {
     return F;
   }
   const FM = ribbon(MAIN, 4.6, '#dbeafe', '#2563eb', '#1e3a8a', true, null);
+  // Sàn chia làn tại Router: nối khít x = 10.0..13.5, không chồng mặt phẳng, không sọc bóng
+  const deckTex = tex((g, w, h) => {
+    g.fillStyle = '#dbeafe'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#2563eb'; g.fillRect(0, 0, w, 10); g.fillRect(0, h - 10, w, 10);
+    // 3 vạch dẫn hướng vào 3 nhánh
+    g.strokeStyle = 'rgba(30,58,138,.28)'; g.lineWidth = 4; g.setLineDash([8, 6]);
+    for (const ty of [h * 0.17, h * 0.5, h * 0.83]) {
+      g.beginPath(); g.moveTo(8, h * 0.5); g.lineTo(w - 8, ty); g.stroke();
+    }
+  }, 128, 256, 0, 0, true);
+  const deckSide = lam('#1e3a8a'), deckTopM = lam('#fff', { map: deckTex });
+  const deckBox = new T.Mesh(new T.BoxGeometry(3.52, 0.5, 7.6), [deckSide, deckSide, deckTopM, deckSide, deckSide, deckSide]);
+  deckBox.position.set(11.75, -0.25, 0);
+  add(deckBox, 'router');
   const FB = {
-    full: ribbon(BR.full, 2.6, '#dcfce7', COL.full, '#166534', false, 'full'),
-    hybrid: ribbon(BR.hybrid, 2.6, '#ffedd5', COL.hybrid, '#9a3412', false, 'hybrid'),
-    manual: ribbon(BR.manual, 2.6, '#fee2e2', COL.manual, '#991b1b', false, 'manual'),
+    full: ribbon(BR.full, 2.2, '#dcfce7', COL.full, '#166534', false, 'full'),
+    hybrid: ribbon(BR.hybrid, 2.2, '#ffedd5', COL.hybrid, '#9a3412', false, 'hybrid'),
+    manual: ribbon(BR.manual, 2.2, '#fee2e2', COL.manual, '#991b1b', false, 'manual'),
   };
   // cột đỡ: đá cho đường chính, gạch bậc thang cho lối Manual
   const stoneM = lam('#e2e8f0'), brickM = lam('#fff', { map: tex(brickDraw('#e07b39', '#c8682c'), 64, 64, 1, 4) });
-  function pillars(F, every, mat, wide) {
+  function pillars(F, every, mat, wide, minX, maxX) {
     let next = 0;
     for (const f of F) {
       if (f.d < next || f.U.y < 0.95 || f.P.y > 4) continue;
+      if (minX !== undefined && f.P.x < minX) continue;
+      if (maxX !== undefined && f.P.x > maxX) continue;
       next = f.d + every;
       const h = f.P.y - 0.5 - groundY;
       const p = boxG(wide || 0.9, h, wide || 0.9, mat); p.position.set(f.P.x, groundY + h / 2, f.P.z); add(p);
     }
   }
-  pillars(FM, 7, stoneM, 1.1);
-  pillars(FB.full, 6, stoneM); pillars(FB.hybrid, 6, stoneM);
-  pillars(FB.manual, 3.2, brickM, 1.4);
+  pillars(FM, 7, stoneM, 1.1, -46, 8);
+  for (const z of [-2.5, 2.5]) { const h = -0.5 - groundY; const p = boxG(1.1, h, 1.1, stoneM); p.position.set(11.6, groundY + h / 2, z); add(p); }
+  pillars(FB.full, 6.5, stoneM, 0.9, 15, 65); pillars(FB.hybrid, 6.5, stoneM, 0.9, 15, 65);
+  pillars(FB.manual, 3.4, brickM, 1.3, 15, 65);
 
   /* ---------- trạm trên đường chính ---------- */
   const X = (x) => x; // trục X trùng tọa độ thế giới
@@ -213,34 +237,69 @@ export function createRunner(api) {
   }
   pipe(-48.5, groundY, 0.2, 0, '#38bdf8', '#0369a1', 'input');
   [[-24, 9], [3, -10], [28, 16], [52, 18]].forEach(([x, z]) => pipe(x, groundY, groundY + 3 + Math.abs(z) % 3, z, '#22c55e', '#15803d'));
-  // khối trang trí lơ lửng
+  // khối trang trí lơ lửng (lưu mảng riêng, không traverse toàn scene mỗi frame)
+  const spinners = [];
   for (const [x, y, z] of [[-40, 7, -8], [-16, 8, 7], [20, 10, -16], [58, 11, 16]]) {
     const m = boxG(1.3, 1.3, 1.3, lam('#fff', { map: blockFace('?') }));
-    m.position.set(x, y, z); add(m); m.userData.spin = true;
+    m.position.set(x, y, z); add(m, null, null, false); spinners.push(m);
   }
 
   // vòng vàng = số box detector trả về
-  const ringGeo = new T.TorusGeometry(0.42, 0.09, 8, 22), ringM = lam('#facc15', { emissive: '#a16207', emissiveIntensity: 0.5 });
+  const ringGeo = new T.TorusGeometry(0.42, 0.09, 6, 16), ringM = lam('#facc15', { emissive: '#a16207', emissiveIntensity: 0.5 });
   const rings = [];
-  for (const x of [-31, -29.5, -28, -26.5, -25, 0.5, 2, 3.5, 5]) { const r = new T.Mesh(ringGeo, ringM); r.position.set(x, 1.05, 0); add(r); rings.push({ m: r, x, hidden: 0 }); }
+  for (const x of [-31, -29.5, -28, -26.5, -25, 0.5, 2, 3.5, 5]) { const r = new T.Mesh(ringGeo, ringM); r.position.set(x, 1.05, 0); add(r, null, null, false); rings.push({ m: r, x, hidden: 0 }); }
   // ring dọc 3 nhánh
   for (const route of ['full', 'hybrid', 'manual']) {
-    for (const d of [8, 11, 14]) {
+    for (const d of [11, 14, 17]) {
       const f = frameAt(route, MAIN_LEN + d);
-      const r = new T.Mesh(ringGeo, ringM); r.position.copy(f.P).addScaledVector(f.U, 1.05); r.lookAt(r.position.clone().add(f.T)); add(r);
+      const r = new T.Mesh(ringGeo, ringM); r.position.copy(f.P).addScaledVector(f.U, 1.05); r.lookAt(r.position.clone().add(f.T)); add(r, null, null, false);
       rings.push({ m: r, route, s: MAIN_LEN + d, hidden: 0 });
     }
   }
-  // bệ tăng tốc
+  // bệ tăng tốc (có chuyển động mũi tên cuộn liên tục + nhấp nháy)
   const boostTex = tex((g, w, h) => {
     g.fillStyle = '#facc15'; g.fillRect(0, 0, w, h); g.fillStyle = '#ef4444';
-    for (const y of [10, 38]) { g.beginPath(); g.moveTo(8, y + 22); g.lineTo(w / 2, y); g.lineTo(w - 8, y + 22); g.lineTo(w - 18, y + 22); g.lineTo(w / 2, y + 10); g.lineTo(18, y + 22); g.fill(); }
-  }, 64, 64);
+    for (const y of [4, 36]) {
+      g.beginPath(); g.moveTo(6, y + 24); g.lineTo(w / 2, y); g.lineTo(w - 6, y + 24);
+      g.lineTo(w - 16, y + 24); g.lineTo(w / 2, y + 10); g.lineTo(16, y + 24); g.fill();
+    }
+  }, 64, 64, 1, 1, true);
+  const boostMat = lam('#fff', { map: boostTex, emissive: '#facc15', emissiveIntensity: 0.3 });
   const BOOSTS = [-41, -16];
   for (const x of BOOSTS) {
-    const p = new T.Mesh(new T.PlaneGeometry(2.4, 1.6), lam('#fff', { map: boostTex, emissive: '#facc15', emissiveIntensity: 0.25 }));
-    p.rotation.x = -Math.PI / 2; p.rotation.z = -Math.PI / 2; p.position.set(x, 0.02, 0); scene.add(p);
+    const p = new T.Mesh(new T.PlaneGeometry(2.6, 1.8), boostMat);
+    p.rotation.x = -Math.PI / 2; p.rotation.z = -Math.PI / 2; p.position.set(x, 0.025, 0); scene.add(p);
   }
+
+  // chướng ngại vật trên đường (cây nấm arcade nhún nhảy để nhân vật bật nhảy qua)
+  const obsList = [];
+  function makeMushroom(x, y, z, capColor) {
+    const g = new T.Group();
+    const stem = new T.Mesh(new T.CylinderGeometry(0.32, 0.42, 0.62, 10), lam('#fef3c7'));
+    stem.position.y = 0.31; g.add(stem);
+    const cap = new T.Mesh(new T.SphereGeometry(0.68, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), lam(capColor || '#ef4444'));
+    cap.position.y = 0.54; g.add(cap);
+    const dotM = lam('#ffffff');
+    for (const [dx, dy, dz] of [[0, 1.16, 0], [0.42, 0.85, 0.2], [-0.42, 0.85, -0.2], [0.18, 0.88, -0.42], [-0.18, 0.88, 0.42]]) {
+      const d = new T.Mesh(new T.SphereGeometry(0.14, 8, 6), dotM);
+      d.position.set(dx, dy, dz); g.add(d);
+    }
+    const eyeM = lam('#111827');
+    for (const ez of [-0.14, 0.14]) {
+      const e = boxG(0.08, 0.16, 0.08, eyeM); e.position.set(-0.34, 0.36, ez); g.add(e);
+    }
+    g.position.set(x, y, z);
+    add(g, null, null, false);
+    const rec = { g, baseY: y, phase: Math.random() * 6.28, hit: 0 };
+    obsList.push(rec);
+    return rec;
+  }
+  const MAIN_OBS = [
+    { x: -27.5, obs: makeMushroom(-27.5, 0, 0, '#ef4444') },
+    { x: 2.8, obs: makeMushroom(2.8, 0, 0, '#f97316') },
+  ];
+  const manObsF = frameAt('manual', MAIN_LEN + 29);
+  const MAN_OBS = { s: MAIN_LEN + 29, obs: makeMushroom(manObsF.P.x, manObsF.P.y, manObsF.P.z, '#9333ea') };
 
   // cổng Guards bắc ngang đường
   const gate = new T.Group();
@@ -255,27 +314,28 @@ export function createRunner(api) {
 
   // cổng Router + 3 đèn
   const router = new T.Group();
-  for (const z of [-3, 3]) { const p = boxG(0.6, 7.4, 0.6, lam('#475569')); p.position.set(0, 3.7, z); router.add(p); }
-  const sign = boxG(0.6, 1.4, 7, lam('#0f172a')); sign.position.y = 7.8; router.add(sign);
+  for (const z of [-3.6, 3.6]) { const p = boxG(0.6, 7.4, 0.6, lam('#475569')); p.position.set(0, 3.7, z); router.add(p); }
+  const sign = boxG(0.6, 1.4, 8.2, lam('#0f172a')); sign.position.y = 7.8; router.add(sign);
   const lampM = {};
   ['full', 'hybrid', 'manual'].forEach((r, i) => {
     lampM[r] = lam('#334155', { emissive: '#000000' });
-    const l = boxG(0.2, 0.9, 1.4, lampM[r]); l.position.set(-0.35, 7.8, -2 + i * 2); router.add(l);
+    const l = boxG(0.2, 0.9, 1.6, lampM[r]); l.position.set(-0.35, 7.8, -2.4 + i * 2.4); router.add(l);
   });
   router.position.set(8.5, 0, 0); add(router, 'router');
 
-  // biển đầu mỗi nhánh
+  // biển đầu mỗi nhánh (đặt ở đoạn 3 làn đã tách hẳn nhau)
+  const SIGN_D = { full: 24, hybrid: 20, manual: 24 };
   function laneSign(route, d, text) {
     const f = frameAt(route, MAIN_LEN + d);
     const t = tex((g, w, h) => { g.fillStyle = COL[route]; g.fillRect(0, 0, w, h); g.fillStyle = '#000'; g.fillRect(0, h - 6, w, 6); g.fillStyle = '#fff'; g.font = '900 34px system-ui, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2); }, 256, 64, 0, 0, true);
     const g = new T.Group();
-    const board = new T.Mesh(new T.PlaneGeometry(3.4, 0.85), lam('#fff', { map: t, side: T.DoubleSide })); board.position.y = 3.3; g.add(board);
-    for (const s of [-1.5, 1.5]) { const p = boxG(0.18, 3.3, 0.18, lam('#334155')); p.position.set(s, 1.65, 0); g.add(p); }
-    g.position.copy(f.P); g.lookAt(f.P.clone().sub(f.T)); add(g, route);
+    const board = new T.Mesh(new T.PlaneGeometry(3.2, 0.8), lam('#fff', { map: t, side: T.DoubleSide })); board.position.y = 3.2; g.add(board);
+    for (const s of [-1.35, 1.35]) { const p = boxG(0.18, 3.2, 0.18, lam('#334155')); p.position.set(s, 1.6, 0); g.add(p); }
+    g.position.copy(f.P); g.lookAt(f.P.clone().sub(new T.Vector3(f.T.x, 0, f.T.z).normalize())); add(g, route);
   }
-  laneSign('full', 5, 'FULL ▲'); laneSign('hybrid', 5, 'HYBRID ◆'); laneSign('manual', 4, 'MANUAL ▼');
+  laneSign('full', SIGN_D.full, 'FULL ▲'); laneSign('hybrid', SIGN_D.hybrid, 'HYBRID ◆'); laneSign('manual', SIGN_D.manual, 'MANUAL ▼');
   // trạm review trên nhánh Hybrid
-  const revF = frameAt('hybrid', MAIN_LEN + 24);
+  const revF = frameAt('hybrid', MAIN_LEN + 34);
   const review = new T.Group();
   for (const s of [-1.6, 1.6]) { const p = boxG(0.4, 3.2, 0.4, lam('#c2410c')); p.position.set(0, 1.6, s); review.add(p); }
   const rb = boxG(0.5, 0.5, 3.6, lam('#fb923c')); rb.position.y = 3.3; review.add(rb);
@@ -309,9 +369,9 @@ export function createRunner(api) {
     ['estimator', new T.Vector3(-11, 4.6, 0), '③ Estimator T-13<small>P(TP) · B̂ · N̂</small>'],
     ['conformal', new T.Vector3(-3, 4.6, 0), `④ Conformal<small>q = ${Q}</small>`],
     ['router', new T.Vector3(8.5, 9.4, 0), '⑤ Router<small>3 lối + QC</small>', 'dark'],
-    ['full', frameAt('full', MAIN_LEN + 5).P.clone().add(new T.Vector3(0, 4.6, 0)), '▲ FULL<small>giữ toàn bộ</small>', 'full'],
-    ['hybrid', frameAt('hybrid', MAIN_LEN + 5).P.clone().add(new T.Vector3(0, 4.6, 0)), '◆ HYBRID<small>giữ một phần</small>', 'hy'],
-    ['manual', frameAt('manual', MAIN_LEN + 4).P.clone().add(new T.Vector3(0, 4.6, 0)), '▼ MANUAL<small>vẽ lại</small>', 'man'],
+    ['full', frameAt('full', MAIN_LEN + SIGN_D.full).P.clone().add(new T.Vector3(0, 4.5, 0)), '▲ FULL<small>giữ toàn bộ</small>', 'full'],
+    ['hybrid', frameAt('hybrid', MAIN_LEN + SIGN_D.hybrid).P.clone().add(new T.Vector3(0, 4.5, 0)), '◆ HYBRID<small>giữ một phần</small>', 'hy'],
+    ['manual', frameAt('manual', MAIN_LEN + SIGN_D.manual).P.clone().add(new T.Vector3(0, 4.5, 0)), '▼ MANUAL<small>vẽ lại</small>', 'man'],
     ['cvat', new T.Vector3(67, 14.5, 0), '🏰 CVAT<small>widget · XML · log</small>'],
   ].map(([id, v, html, cls]) => {
     const e = document.createElement('div'); e.className = 'g-label ' + (cls || ''); e.innerHTML = html; e.dataset.id = id;
@@ -349,35 +409,44 @@ export function createRunner(api) {
     const upper = +(s.bhat + Q).toFixed(1), lower = Math.max(0, s.bhat - Q).toFixed(1);
     const b = { id, key, s, sDist: 0, v: 9, rise: 0, jump: null, slow: 0, boost: 0, stop: 0, fired: {}, mesh: makeBot(s), route: s.route, len: ROUTE[s.route].getLength() };
     const ev = [
-      [xOf(-36.2), () => jumpTo(b, 'detector', () => { pop(new T.Vector3(-34, 4.2, 0), `+${s.boxes} box`, '#fde68a'); burst(-34, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp) — mỗi vòng vàng là một box.`); })],
-      [xOf(-21.5), () => { b.slow = 0.8; b.scanning = 0.8; pop(new T.Vector3(-20, 5, 0), s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); api.log(`<b>#${id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); }],
-      [xOf(-13.2), () => jumpTo(b, 'estimator', () => { pop(new T.Vector3(-11, 4.2, 0), `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); burst(-11, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); })],
-      [xOf(-5.2), () => jumpTo(b, 'conformal', () => { pop(new T.Vector3(-3, 4.2, 0), `[${lower}, ${upper}]`, '#e9d5ff'); burst(-3, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); })],
+      [xOf(-36.2), () => jumpTo(b, 'detector', () => { sfx.block(); pop(new T.Vector3(-34, 4.2, 0), `+${s.boxes} box`, '#fde68a'); burst(-34, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp) — mỗi vòng vàng là một box.`); })],
+      [xOf(-21.5), () => { sfx.scan(!!s.qc); b.slow = 0.8; b.scanning = 0.8; pop(new T.Vector3(-20, 5, 0), s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); api.log(`<b>#${id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); }],
+      [xOf(-13.2), () => jumpTo(b, 'estimator', () => { sfx.block(); pop(new T.Vector3(-11, 4.2, 0), `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); burst(-11, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); })],
+      [xOf(-5.2), () => jumpTo(b, 'conformal', () => { sfx.block(); pop(new T.Vector3(-3, 4.2, 0), `[${lower}, ${upper}]`, '#e9d5ff'); burst(-3, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); })],
       [xOf(7), () => {
+        sfx.route(s.route);
         b.stop = 0.8; b.routing = 0.8;
         pop(new T.Vector3(8.5, 6.2, 0), '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
         const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
         api.log(`<b>#${id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
       }],
     ];
-    for (const x of BOOSTS) ev.push([xOf(x) - 0.5, () => { b.boost = 0.9; }]);
-    if (s.route === 'full') ev.push([MAIN_LEN + 16, () => { pop(frameAt('full', MAIN_LEN + 16).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Giữ toàn bộ pre-label', '#bbf7d0'); api.log(`<b>#${id}</b> ▲ Lối FULL: leo dốc lên làn cao tốc độ — giữ hết box, chỉ QC nhanh.`); b.boost = 1.2; }]);
-    if (s.route === 'hybrid') ev.push([MAIN_LEN + 23, () => { b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 4.3, 0)), `Review ${s.qc} box`, '#fed7aa'); api.log(`<b>#${id}</b> ◆ Lối HYBRID: giữ box tốt, đánh dấu <b>${s.qc}</b> box cần xem lại (raw vẫn lưu).`); }]);
-    if (s.route === 'manual') ev.push([MAIN_LEN + 6, () => { pop(frameAt('manual', MAIN_LEN + 6).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Xóa trắng · vẽ mới', '#fecaca'); api.log(`<b>#${id}</b> ▼ Lối MANUAL: đổ dốc xuống bậc gạch — xóa trắng pre-label, vẽ tay nhanh hơn sửa.`); }]);
+    for (const x of BOOSTS) ev.push([xOf(x) - 0.5, () => { sfx.boost(); b.boost = 0.9; burst(x, 0.6, 0); }]);
+    for (const mo of MAIN_OBS) ev.push([xOf(mo.x) - 2.2, () => { hopOver(b, mo.obs); }]);
+    if (s.route === 'full') ev.push([MAIN_LEN + 24, () => { sfx.boost(); pop(frameAt('full', MAIN_LEN + 24).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Giữ toàn bộ pre-label', '#bbf7d0'); api.log(`<b>#${id}</b> ▲ Lối FULL: leo dốc lên làn cao tốc độ — giữ hết box, chỉ QC nhanh.`); b.boost = 1.2; }]);
+    if (s.route === 'hybrid') ev.push([MAIN_LEN + 33, () => { sfx.scan(true); b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 4.3, 0)), `Review ${s.qc} box`, '#fed7aa'); api.log(`<b>#${id}</b> ◆ Lối HYBRID: giữ box tốt, đánh dấu <b>${s.qc}</b> box cần xem lại (raw vẫn lưu).`); }]);
+    if (s.route === 'manual') {
+      ev.push([MAIN_LEN + 14, () => { pop(frameAt('manual', MAIN_LEN + 14).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Xóa trắng · vẽ mới', '#fecaca'); api.log(`<b>#${id}</b> ▼ Lối MANUAL: đổ dốc xuống bậc gạch — xóa trắng pre-label, vẽ tay nhanh hơn sửa.`); }]);
+      ev.push([MAN_OBS.s - 2.2, () => { hopOver(b, MAN_OBS.obs); }]);
+    }
     b.events = ev.sort((a, c) => a[0] - c[0]);
     bots.push(b);
+    sfx.spawn();
     if (wantFocus || !focus) focus = b;
     return b;
   }
-  function jumpTo(b, block, fn) { b.jump = { t: 0, dur: 0.48, h: 1.05, fired: false, block, fn }; }
+  function jumpTo(b, block, fn) { sfx.jump(); b.jump = { t: 0, dur: 0.48, h: 1.05, fired: false, block, fn }; }
+  function hopOver(b, obs) { sfx.jump(); b.jump = { t: 0, dur: 0.46, h: 1.45, fired: true, block: null, fn: null }; if (obs) obs.hit = 0.45; }
   const coinGeo = new T.CylinderGeometry(0.3, 0.3, 0.08, 14);
   function burst(x, y, z) {
     for (let i = 0; i < 3; i++) { const m = new T.Mesh(coinGeo, ringM); m.position.set(x, y, z); m.rotation.x = Math.PI / 2; scene.add(m); fx.push({ m, t: 0, vx: (i - 1) * 1.2, vy: 7 + i, life: 0.8 }); }
   }
+  const fwGeo = new T.BoxGeometry(0.35, 0.35, 0.35), fwWhite = new T.MeshBasicMaterial({ color: '#ffffff' });
+  const fwMats = {};
   function fireworks(v, color) {
-    const m1 = new T.MeshBasicMaterial({ color }), m2 = new T.MeshBasicMaterial({ color: '#ffffff' });
+    const m1 = fwMats[color] || (fwMats[color] = new T.MeshBasicMaterial({ color }));
     for (let i = 0; i < 14; i++) {
-      const m = new T.Mesh(new T.BoxGeometry(0.35, 0.35, 0.35), i % 2 ? m1 : m2); m.position.copy(v); scene.add(m);
+      const m = new T.Mesh(fwGeo, i % 2 ? m1 : fwWhite); m.position.copy(v); scene.add(m);
       const a = i / 14 * Math.PI * 2;
       fx.push({ m, t: 0, vx: Math.cos(a) * 5, vy: 4 + Math.sin(a) * 5, vz: Math.sin(a * 3) * 3, life: 1.1, g: 6 });
     }
@@ -385,7 +454,7 @@ export function createRunner(api) {
 
   /* ---------- camera ---------- */
   let view = 'chase', focus = null;
-  const camPos = new T.Vector3(-60, 10, 12), camLook = new T.Vector3(-40, 1, 0), lastH = new T.Vector3(1, 0, 0);
+  const camPos = new T.Vector3(-64, 13, 14), camLook = new T.Vector3(-36, 1, 0), lastH = new T.Vector3(1, 0, 0);
   function overview() {
     const a = cssW / cssH;
     if (a >= 1.2) { camera.position.set(12, 74, 44); controls.target.set(12, -4, 1); }
@@ -400,7 +469,7 @@ export function createRunner(api) {
 
   /* ---------- vòng cập nhật ---------- */
   let cssW = 1, cssH = 1;
-  function resize(w, h) { cssW = w; cssH = h; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = w / h < 1 ? 62 : 50; camera.updateProjectionMatrix(); }
+  function resize(w, h) { cssW = w; cssH = h; renderer.setSize(w, h); camera.aspect = w / h; camera.fov = w / h < 1 ? 64 : 54; camera.updateProjectionMatrix(); }
 
   function update(dt) {
     for (const b of bots) {
@@ -424,11 +493,12 @@ export function createRunner(api) {
       for (const r of rings) {
         if (r.hidden > 0) continue;
         const hit = r.route ? (r.route === b.route && Math.abs(b.sDist - r.s) < 0.6) : (b.sDist < MAIN_LEN && Math.abs(xOf(r.x) - b.sDist) < 0.5);
-        if (hit) { r.hidden = 1.4; }
+        if (hit) { r.hidden = 1.4; sfx.ring(); }
       }
       if (b.sDist >= b.len) {
         b.done = true; b.mesh.visible = false;
         const res = api.onFinish(b);
+        sfx.finish();
         flags[b.route].up = 0.001;
         fireworks(new T.Vector3(67 + 2.5, groundY + 33, flags[b.route].z), COL[b.route]);
         const end = frameAt(b.route, b.len).P;
@@ -451,7 +521,16 @@ export function createRunner(api) {
   function render(t, dt) {
     clock = t;
     for (const g of clouds) { g.position.x += dt * 1.2; if (g.position.x > 140) g.position.x = -140; }
-    scene.traverse((o) => { if (o.userData.spin) o.rotation.y += dt * 1.2; });
+    for (const m of spinners) m.rotation.y += dt * 1.2;
+    // chuyển động bệ tăng tốc + cây nấm nhún nhảy
+    boostTex.offset.y -= dt * 2.6;
+    boostMat.emissiveIntensity = 0.25 + 0.22 * Math.sin(t * 10);
+    for (const o of obsList) {
+      if (o.hit > 0) o.hit = Math.max(0, o.hit - dt);
+      const bob = Math.sin(t * 4.5 + o.phase) * 0.08;
+      const squash = o.hit > 0 ? Math.sin(o.hit / 0.45 * Math.PI) * 0.25 : 0;
+      o.g.scale.set(1 + squash, 1 - squash * 0.8 + bob * 0.4, 1 + squash);
+    }
     for (const r of rings) if (r.hidden <= 0 && !r.route) r.m.rotation.y += dt * 3;
     for (const id in BLOCKS) {
       const b = BLOCKS[id], k = Math.max(0, 1 - (t - b.bump) / 0.25);
@@ -476,20 +555,20 @@ export function createRunner(api) {
       b.mesh.userData.trail.material.opacity = b.v > 12 ? 0.45 : 0;
     }
 
-    // camera
+    // camera (góc rộng hơn để vừa bám theo vừa thấy tổng quan các trạm phía trước)
     if (view === 'chase') {
       if (!focus || focus.done) focus = bots.filter((b) => !b.done).slice(-1)[0] || null;
       if (focus) {
         const f = frameAt(focus.route, focus.sDist);
         const h = tmp.set(f.T.x, 0, f.T.z); if (h.length() > 0.35) lastH.copy(h.normalize());
         const side = new T.Vector3(-lastH.z, 0, lastH.x);
-        const wantPos = f.P.clone().addScaledVector(lastH, -8.5).add(new T.Vector3(0, 4.2, 0)).addScaledVector(side, 2.2);
-        const wantLook = f.P.clone().addScaledVector(lastH, 7).add(new T.Vector3(0, 1, 0));
-        const k = 1 - Math.exp(-dt * 3.2);
+        const wantPos = f.P.clone().addScaledVector(lastH, -17.5).add(new T.Vector3(0, 10.5, 0)).addScaledVector(side, 5.8);
+        const wantLook = f.P.clone().addScaledVector(lastH, 10).add(new T.Vector3(0, 0.5, 0));
+        const k = 1 - Math.exp(-dt * 3.4);
         camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);
       } else {
-        const k = 1 - Math.exp(-dt * 1.5);
-        camPos.lerp(new T.Vector3(-58, 7, 9), k); camLook.lerp(new T.Vector3(-40, 1, 0), k);
+        const k = 1 - Math.exp(-dt * 2.5);
+        camPos.lerp(new T.Vector3(-64, 13, 14), k); camLook.lerp(new T.Vector3(-36, 1, 0), k);
       }
       camera.position.copy(camPos); camera.lookAt(camLook);
     } else controls.update();
@@ -497,7 +576,7 @@ export function createRunner(api) {
     renderer.render(scene, camera);
 
     // nhãn
-    for (const L of LABELS) place(L.e, L.v, view === 'chase' ? 46 : 400);
+    for (const L of LABELS) place(L.e, L.v, view === 'chase' ? 68 : 400);
     for (const p of pops) place(p.e, p.v, 400);
   }
   function place(e, v, maxD) {
@@ -505,7 +584,8 @@ export function createRunner(api) {
     const d = camera.position.distanceTo(v);
     if (tmp.z > 1 || d > maxD) { e.style.display = 'none'; return; }
     e.style.display = '';
-    e.style.left = (tmp.x + 1) / 2 * cssW + 'px'; e.style.top = (1 - tmp.y) / 2 * cssH + 'px';
+    const px = ((tmp.x + 1) * 0.5 * cssW).toFixed(1), py = ((1 - tmp.y) * 0.5 * cssH).toFixed(1);
+    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)`;
   }
 
   // bấm chọn trạm (không tính kéo xoay)
@@ -521,5 +601,5 @@ export function createRunner(api) {
   });
 
   function show(on) { el.hidden = !on; layer.hidden = !on; }
-  return { el, spawn, update, render, resize, setView, show, get view() { return view; } };
+  return { el, spawn, update, render, resize, setView, show, get view() { return view; }, get count() { return bots.length; } };
 }

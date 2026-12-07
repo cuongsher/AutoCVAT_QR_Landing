@@ -118,6 +118,204 @@
     const chars = [], coins = [], sparks = [];
     const bump = {}; // id khối -> thời gian nảy
     let auto = true, autoT = 0, seq = 0, t0 = performance.now(), last = t0, visible = false;
+
+    /* ---------- âm thanh arcade + nhạc nền synth-platformer (Web Audio API) ---------- */
+    const sfx = (() => {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      let ctx = null, master = null, bgmBus = null, noiseBuf = null;
+      let on = true, lastRing = 0, bgmTimer = 0, nextNoteTime = 0, step = 0;
+
+      function ensure() {
+        if (!AC) return null;
+        if (!ctx) {
+          ctx = new AC();
+          master = ctx.createGain();
+          master.gain.value = 0.17;
+          master.connect(ctx.destination);
+
+          // Bus nhạc nền có bộ lọc low-pass ấm tai, không bị chói
+          const lp = ctx.createBiquadFilter();
+          lp.type = 'lowpass';
+          lp.frequency.value = 2100;
+          bgmBus = ctx.createGain();
+          bgmBus.gain.value = 0.11;
+          bgmBus.connect(lp);
+          lp.connect(ctx.destination);
+
+          // Buffer tiếng ồn ngắn cho hi-hat nhẹ
+          noiseBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.04), ctx.sampleRate);
+          const ch = noiseBuf.getChannelData(0);
+          for (let i = 0; i < ch.length; i++) ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ch.length * 0.25));
+        }
+        if (ctx.state === 'suspended') ctx.resume().then(syncBgm).catch(() => {});
+        else syncBgm();
+        return ctx;
+      }
+
+      // Mặc định tự bật: thử khởi động ngay và tự mở khoá ở tương tác đầu tiên
+      ensure();
+      const unlock = () => { if (on) ensure(); };
+      ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach((ev) =>
+        window.addEventListener(ev, unlock, { passive: true })
+      );
+
+      function canPlay() { return on && visible && ctx && ctx.state === 'running'; }
+      function tone(freq, dur, type = 'square', vol = 0.4, delay = 0, slideTo = null, dest = null) {
+        if (!canPlay()) return;
+        const t = ctx.currentTime + delay;
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t + dur);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(dest || master);
+        o.start(t); o.stop(t + dur + 0.02);
+      }
+
+      // Nhạc nền phong cách game phiêu lưu / platformer vui tươi (C major: C - Am - F - G, 128 BPM)
+      const STEP_DUR = 60 / 128 / 2; // nốt móc đơn (~0.234s)
+      const CHORDS = [
+        { bass: 130.81, triad: [261.63, 329.63, 392.00] }, // C
+        { bass: 110.00, triad: [220.00, 261.63, 329.63] }, // Am
+        { bass: 174.61, triad: [261.63, 349.23, 440.00] }, // F
+        { bass: 196.00, triad: [246.94, 293.66, 392.00] }, // G
+      ];
+      // 32 bước (4 ô nhịp x 8 nốt móc đơn) — giai điệu sáng, bắt tai, hợp game chạy màn
+      const LEAD = [
+        523.25, 0, 659.25, 783.99, 0, 659.25, 587.33, 523.25,
+        440.00, 0, 523.25, 659.25, 0, 523.25, 493.88, 440.00,
+        349.23, 0, 440.00, 523.25, 659.25, 0, 587.33, 523.25,
+        587.33, 0, 659.25, 783.99, 880.00, 783.99, 659.25, 587.33,
+      ];
+
+      function schedNote(freq, t, dur, type, vol) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(freq, t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(vol, t + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(g); g.connect(bgmBus);
+        o.start(t); o.stop(t + dur + 0.02);
+      }
+      function schedKick(t) {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(125, t);
+        o.frequency.exponentialRampToValueAtTime(42, t + 0.11);
+        g.gain.setValueAtTime(0.45, t);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.12);
+        o.connect(g); g.connect(bgmBus);
+        o.start(t); o.stop(t + 0.13);
+      }
+      function schedHat(t, accent) {
+        if (!noiseBuf) return;
+        const src = ctx.createBufferSource(); src.buffer = noiseBuf;
+        const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6500;
+        const g = ctx.createGain(); g.gain.value = accent ? 0.11 : 0.05;
+        src.connect(hp); hp.connect(g); g.connect(bgmBus);
+        src.start(t);
+      }
+
+      function bgmScheduler() {
+        if (!canPlay()) return;
+        const ahead = 0.16;
+        if (nextNoteTime < ctx.currentTime) nextNoteTime = ctx.currentTime + 0.03;
+        while (nextNoteTime < ctx.currentTime + ahead) {
+          const i = step % 32;
+          const bar = Math.floor(i / 8);
+          const beat = i % 8;
+          const ch = CHORDS[bar];
+          const t = nextNoteTime;
+
+          // Bass nảy nhẹ theo nhịp platformer
+          if (beat === 0 || beat === 3 || beat === 6) {
+            schedNote(ch.bass, t, STEP_DUR * 0.9, 'triangle', 0.42);
+          } else if (beat === 4) {
+            schedNote(ch.bass * 1.5, t, STEP_DUR * 0.75, 'triangle', 0.28);
+          }
+          // Hợp âm đệm êm ở phách mở
+          if (beat === 2 || beat === 6) {
+            ch.triad.forEach((f) => schedNote(f, t, STEP_DUR * 1.1, 'sine', 0.11));
+          }
+          // Giai điệu chính (ấm, rõ)
+          const lead = LEAD[i];
+          if (lead) schedNote(lead, t, STEP_DUR * 1.35, 'triangle', 0.34);
+          // Nhịp trống nhẹ
+          if (beat === 0 || beat === 4) schedKick(t);
+          if (beat % 2 === 1) schedHat(t, beat === 3 || beat === 7);
+
+          nextNoteTime += STEP_DUR;
+          step++;
+        }
+      }
+
+      function syncBgm() {
+        const want = on && visible && ctx && ctx.state === 'running';
+        if (want && !bgmTimer) {
+          nextNoteTime = ctx.currentTime + 0.05;
+          bgmTimer = setInterval(bgmScheduler, 50);
+        } else if (!want && bgmTimer) {
+          clearInterval(bgmTimer);
+          bgmTimer = 0;
+        }
+      }
+
+      return {
+        get enabled() { return on; },
+        syncBgm,
+        toggle() {
+          on = !on;
+          if (on) { ensure(); setTimeout(() => tone(660, 0.07, 'triangle', 0.5, 0, 880), 20); }
+          syncBgm();
+          return on;
+        },
+        unlock,
+        click() { ensure(); tone(520, 0.045, 'triangle', 0.35, 0, 740); },
+        spawn() { tone(240, 0.13, 'triangle', 0.45, 0, 520); },
+        jump() { tone(260, 0.14, 'square', 0.28, 0, 620); },
+        block() {
+          tone(180, 0.07, 'square', 0.32, 0, 110);
+          tone(988, 0.07, 'square', 0.25, 0.05);
+          tone(1319, 0.18, 'square', 0.25, 0.11);
+        },
+        ring() {
+          const n = performance.now();
+          if (n - lastRing < 75) return;
+          lastRing = n;
+          tone(1046, 0.06, 'sine', 0.35, 0);
+          tone(1568, 0.12, 'sine', 0.3, 0.045);
+        },
+        scan(warn) {
+          if (warn) {
+            tone(520, 0.09, 'sawtooth', 0.22, 0, 390);
+            tone(390, 0.12, 'sawtooth', 0.22, 0.11, 310);
+          } else {
+            tone(620, 0.08, 'sine', 0.32, 0, 880);
+            tone(880, 0.12, 'sine', 0.28, 0.09, 1046);
+          }
+        },
+        route(kind) {
+          const seqs = {
+            full: [523, 659, 784],
+            hybrid: [440, 554, 659],
+            manual: [494, 392, 330],
+          };
+          (seqs[kind] || seqs.full).forEach((f, i) => tone(f, 0.09, 'triangle', 0.42, i * 0.075));
+        },
+        boost() {
+          tone(440, 0.07, 'sawtooth', 0.22, 0, 880);
+          tone(660, 0.11, 'sawtooth', 0.22, 0.05, 1320);
+        },
+        finish() {
+          [523, 659, 784, 1046].forEach((f, i) =>
+            tone(f, i === 3 ? 0.28 : 0.09, 'square', 0.24, i * 0.08)
+          );
+        },
+      };
+    })();
     const counts = { total: 0, full: 0, hybrid: 0, manual: 0, saved: 0 };
     const flagUp = { full: 0, hybrid: 0, manual: 0 };
     const clouds = [{ x: 120, y: 58, s: 1.2 }, { x: 420, y: 40, s: 0.9 }, { x: 700, y: 70, s: 1.1 }, { x: 980, y: 46, s: 1 }];
@@ -148,9 +346,11 @@
       cssW = r.width; cssH = r.height;
       // máy tính: thấy cả màn chơi; điện thoại: lấp chiều cao, camera đi theo nhân vật
       const s1 = cssW / W, s2 = cssH / H;
-      scale = s1 >= s2 * 0.8 ? Math.min(s1, s2 * 1.1) : s2;
+      const baseScale = s1 >= s2 * 0.8 ? Math.min(s1, s2 * 1.1) : s2;
+      // Ở chế độ bám theo 2D, phóng to vừa phải để camera trượt theo nhân vật như 3D
+      scale = view2d === 'chase' ? Math.max(baseScale, Math.min(cssW / 560, cssH / (H * 0.72))) : baseScale;
       viewW = cssW / scale;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
@@ -284,6 +484,17 @@
         R(px - 14, fy, 14, 10, '#000'); R(px - 12.5, fy + 1.5, 11, 7, LANES[id].c1);
       });
     }
+    function drawMushroom2d(x, t) {
+      const bob = Math.sin(t * 5 + x * 0.1) * 1.2;
+      const y = G;
+      // thân nấm
+      R(x - 4, y - 8, 8, 8, '#000'); R(x - 3, y - 7, 6, 7, '#fef3c7');
+      // mũ nấm đỏ chấm trắng
+      R(x - 8, y - 15 - bob, 16, 8, '#000'); R(x - 6.5, y - 14 - bob, 13, 6, '#ef4444');
+      R(x - 4, y - 13 - bob, 2.5, 2.5, '#fff'); R(x + 2, y - 12 - bob, 2.5, 2.5, '#fff');
+      // mắt
+      R(x - 2, y - 5, 1.2, 2, '#000'); R(x + 1, y - 5, 1.2, 2, '#000');
+    }
     function drawBot(c, t) {
       const s = c.s, x = c.x, y = c.y; // y = đáy nhân vật
       if (c.hide) return;
@@ -326,7 +537,7 @@
       const el = document.createElement('div');
       el.className = 'g-pop'; el.textContent = text; if (bg) el.style.background = bg;
       el._wx = x; el._wy = y;
-      const [pl, pt] = scr(x, y); el.style.left = pl + 'px'; el.style.top = pt + 'px';
+      const [pl, pt] = scr(x, y); el.style.transform = `translate3d(${pl.toFixed(1)}px, ${pt.toFixed(1)}px, 0) translate(-50%, -100%)`;
       layer.appendChild(el); setTimeout(() => el.remove(), 1600);
     }
     function log(html) { $('h-log').innerHTML = html; }
@@ -339,22 +550,29 @@
       const Q_ = c.q;
       Q_.push({ type: 'rise', dur: 0.5 });
       Q_.push({ type: 'jump', to: IN_X + 30, y1: G, h: 18, dur: 0.45 });
-      Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ${s.name} vào dây chuyền…`) });
+      Q_.push({ type: 'do', fn: () => { sfx.spawn(); log(`<b>#${c.id}</b> ${s.name} vào dây chuyền…`); } });
       // ① detector
       Q_.push({ type: 'walk', to: 170 });
-      Q_.push({ type: 'hit', block: 'detector', fn: () => { pop(170, 218, `+${s.boxes} box`, '#fde68a'); coinAt(170, 212); log(`<b>#${c.id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp).`); } });
+      Q_.push({ type: 'hit', block: 'detector', fn: () => { sfx.block(); pop(170, 218, `+${s.boxes} box`, '#fde68a'); coinAt(170, 212); log(`<b>#${c.id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp).`); } });
+      // nhảy qua nấm #1
+      Q_.push({ type: 'walk', to: 214 });
+      Q_.push({ type: 'jump', to: 250, y1: G, h: 24, dur: 0.42 });
       // ② gate
       Q_.push({ type: 'walk', to: GATE_X });
-      Q_.push({ type: 'scan', dur: 0.8, fn: () => { pop(GATE_X, G - 66, s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); log(`<b>#${c.id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${c.key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); } });
+      Q_.push({ type: 'scan', dur: 0.8, fn: () => { sfx.scan(!!s.qc); pop(GATE_X, G - 66, s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); log(`<b>#${c.id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${c.key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); } });
       // ③ estimator
       Q_.push({ type: 'walk', to: 420 });
-      Q_.push({ type: 'hit', block: 'estimator', fn: () => { pop(420, 218, `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); coinAt(420, 212); log(`<b>#${c.id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); } });
+      Q_.push({ type: 'hit', block: 'estimator', fn: () => { sfx.block(); pop(420, 218, `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); coinAt(420, 212); log(`<b>#${c.id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); } });
+      // nhảy qua nấm #2
+      Q_.push({ type: 'walk', to: 462 });
+      Q_.push({ type: 'jump', to: 498, y1: G, h: 24, dur: 0.42 });
       // ④ conformal
       Q_.push({ type: 'walk', to: 540 });
-      Q_.push({ type: 'hit', block: 'conformal', fn: () => { pop(540, 218, `[${lower}, ${upper}]`, '#e9d5ff'); coinAt(540, 212); log(`<b>#${c.id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); } });
+      Q_.push({ type: 'hit', block: 'conformal', fn: () => { sfx.block(); pop(540, 218, `[${lower}, ${upper}]`, '#e9d5ff'); coinAt(540, 212); log(`<b>#${c.id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); } });
       // ⑤ router
       Q_.push({ type: 'walk', to: ROUTER_X - 14 });
       Q_.push({ type: 'route', dur: 0.9, fn: () => {
+        sfx.route(s.route);
         pop(ROUTER_X, G - 74, '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
         const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
         log(`<b>#${c.id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
@@ -388,6 +606,7 @@
       bumpStat({ full: 'h-full', hybrid: 'h-hy', manual: 'h-man' }[s.route], counts[s.route]);
       bumpStat('h-saved', counts.saved);
       if (!mode3d) {
+        sfx.finish();
         flagUp[s.route] = 0.001;
         const fx = CASTLE_X - 18 + ['full', 'hybrid', 'manual'].indexOf(s.route) * 20;
         sparks.push({ x: fx, y: G - 190, t0: now(), c: LANES[s.route].c1 });
@@ -413,6 +632,7 @@
           break;
         }
         case 'jump': {
+          if (a.t === dt) sfx.jump();
           c.moving = false; c.dir = Math.sign(a.to - a.x0) || c.dir;
           c.x = a.x0 + (a.to - a.x0) * k;
           c.y = a.y0 + (a.y1 - a.y0) * k - a.h * 4 * k * (1 - k);
@@ -450,25 +670,30 @@
         // chia nhỏ bước thời gian để máy yếu / tab chậm vẫn chạy đúng tốc độ
         while (total > 0) {
           const dt = Math.min(0.03, total); total -= dt;
-          if (auto) { autoT -= dt; if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3]); autoT = mode3d ? 6.5 : 5.2; } }
+          // Chờ khối hiện tại đi hết hành trình rồi mới thả khối mới từ đầu
+          const busy = mode3d && three ? three.count > 0 : chars.length > 0;
+          if (auto && !busy) {
+            autoT -= dt;
+            if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3], true); autoT = 0.8; }
+          }
           if (mode3d && three) three.update(dt); else for (const c of chars) step(c, dt, t);
         }
-        const dt = 0.016;
+        const dt = Math.min(0.05, frameDt || 0.016);
         for (let i = chars.length - 1; i >= 0; i--) if (chars[i].dead) chars.splice(i, 1);
         for (const k in flagUp) if (flagUp[k] > 0 && flagUp[k] < 1) flagUp[k] = Math.min(1, flagUp[k] + dt * 1.4);
-        // camera theo nhân vật mới nhất khi màn hình hẹp
+        // camera 2D bám theo nhân vật (giống 3D) khi ở chế độ chase hoặc màn hình hẹp
         if (maxCam() > 0) {
           const lead = chars.filter((c) => !c.hide).slice(-1)[0];
-          if (dragX === null && performance.now() - userCam > 2500 && lead) camTarget = lead.x - viewW * 0.45;
-          camX += (camTarget - camX) * Math.min(1, dt * 3);
+          if (dragX === null && performance.now() - userCam > 2500) {
+            camTarget = lead ? lead.x - viewW * 0.38 : 0;
+          }
+          camX += (camTarget - camX) * (1 - Math.exp(-dt * 4.5));
           clampCam();
         } else camX = 0;
         if (mode3d && three) three.render(t, frameDt); else render(t);
       }
     }
     function frame() { tick(); requestAnimationFrame(frame); }
-    // dự phòng khi requestAnimationFrame bị trình duyệt tạm dừng
-    setInterval(() => { if (performance.now() - last > 120) tick(); }, 60);
     function render(t) {
       drawSky(t);
       bush(100); bush(345); bush(590); bush(930);
@@ -478,6 +703,7 @@
       for (const b of BLOCKS) block(b, t);
       castle(t);
       lanes(t);
+      drawMushroom2d(232, t); drawMushroom2d(480, t);
       for (const c of chars) drawBot(c, t);
       for (const cn of coins) drawCoin(cn, t);
       for (const sp of sparks) drawSpark(sp, t);
@@ -487,11 +713,22 @@
     }
 
     /* ---------- chế độ 3D: runner 3 lối (module riêng, tải khi cần) ---------- */
-    let mode3d = false, three = null, loading3d = false, userPicked = false;
+    let mode3d = false, view2d = 'chase', three = null, loading3d = false, userPicked = false;
     function scr(x, y) { return [sx(x), sy(y)]; }
     function placeLabels() {
-      for (const { L, el } of labelEls) { const [l, tp] = scr(L.x, L.y); el.style.left = l + 'px'; el.style.top = tp + 'px'; }
-      layer.querySelectorAll('.g-pop').forEach((el) => { const [l, tp] = scr(el._wx, el._wy); el.style.left = l + 'px'; el.style.top = tp + 'px'; });
+      for (const { L, el } of labelEls) {
+        const [l, tp] = scr(L.x, L.y);
+        el.style.transform = `translate3d(${l.toFixed(1)}px, ${tp.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      }
+      layer.querySelectorAll('.g-pop').forEach((el) => {
+        const [l, tp] = scr(el._wx, el._wy);
+        el.style.transform = `translate3d(${l.toFixed(1)}px, ${tp.toFixed(1)}px, 0) translate(-50%, -100%)`;
+      });
+    }
+    function updateViewBtn() {
+      const v = mode3d && three ? three.view : view2d;
+      $('h-view').hidden = false;
+      $('h-view').textContent = v === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo';
     }
     function onSpawn() { counts.total++; bumpStat('h-total', counts.total); return ++seq; }
     async function set3d(on) {
@@ -499,8 +736,8 @@
         if (loading3d) return;
         loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
         try {
-          const mod = await import('/static/runner3d.js?v=5');
-          three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish });
+          const mod = await import('/static/runner3d.js?v=11');
+          three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) { console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D'; log('Không tải được chế độ 3D (cần Internet để tải Three.js). Vẫn xem được bản 2D.'); return; }
         loading3d = false;
       }
@@ -509,8 +746,7 @@
       canvas.hidden = on; layer.hidden = on; if (three) three.show(on);
       chars.length = 0; autoT = 0.4;
       $('h-3d').textContent = on ? '🕹 Xem 2D' : '🧊 Xem 3D';
-      $('h-view').hidden = !on;
-      if (three) $('h-view').textContent = three.view === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo';
+      updateViewBtn();
       resize();
     }
     const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } })();
@@ -546,15 +782,32 @@
     });
     window.addEventListener('pointerup', () => { dragX = null; setTimeout(() => { dragMoved = false; }, 0); });
 
-    document.querySelectorAll('[data-spawn]').forEach((b) => b.addEventListener('click', () => { spawn(b.dataset.spawn, true); userCam = 0; }));
-    $('h-3d').onclick = () => { userPicked = true; set3d(!mode3d); };
-    $('h-view').onclick = () => { if (!three) return; three.setView(three.view === 'chase' ? 'overview' : 'chase'); $('h-view').textContent = three.view === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo'; };
+    document.querySelectorAll('[data-spawn]').forEach((b) => b.addEventListener('click', () => { sfx.click(); spawn(b.dataset.spawn, true); userCam = 0; }));
+    $('h-3d').onclick = () => { sfx.click(); userPicked = true; set3d(!mode3d); };
+    $('h-view').onclick = () => {
+      sfx.click();
+      if (mode3d && three) {
+        three.setView(three.view === 'chase' ? 'overview' : 'chase');
+      } else {
+        view2d = view2d === 'chase' ? 'overview' : 'chase';
+        userCam = 0;
+        resize();
+      }
+      updateViewBtn();
+    };
+    const sfxBtn = $('h-sfx');
+    if (sfxBtn) sfxBtn.onclick = () => {
+      const on = sfx.toggle();
+      sfxBtn.textContent = on ? '🔊' : '🔇';
+      sfxBtn.classList.toggle('is-muted', !on);
+    };
     // mặc định mở bản 3D khi khu vực sắp hiện ra (nếu máy hỗ trợ WebGL)
     if (hasGL) new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); if (!userPicked) set3d(true); } }, { rootMargin: '400px' }).observe(box);
-    $('h-auto').onclick = () => { auto = !auto; $('h-auto').textContent = auto ? '⏸ Tự động' : '▶ Tự động'; };
+    $('h-auto').onclick = () => { sfx.click(); auto = !auto; $('h-auto').textContent = auto ? '⏸ Tự động' : '▶ Tự động'; };
 
     new ResizeObserver(resize).observe(box);
-    new IntersectionObserver((es) => { visible = es[0].isIntersecting; last = performance.now(); }, { threshold: 0.05 }).observe(box);
+    new IntersectionObserver((es) => { visible = es[0].isIntersecting; last = performance.now(); sfx.syncBgm(); }, { threshold: 0.05 }).observe(box);
+    updateViewBtn();
     resize();
     requestAnimationFrame(frame);
     return { resize };

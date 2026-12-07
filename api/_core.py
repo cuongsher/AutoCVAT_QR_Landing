@@ -92,7 +92,11 @@ def _default_state() -> dict:
         "scanners": {},          # device_id -> {first, last, hits, ua}
         "scan_total": 0,
         "denied_total": 0,
+        "session_id": 1,
+        "session_label": "Phiên #1",
         "log": [],
+        "landing_scans": 0,
+        "landing_log": [],
         "target_url": TARGET_URL,
     }
 
@@ -403,6 +407,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._html(render("admin.html"))
         if path == "/qr.svg":
             return self.qr_svg()
+        if path == "/qr-landing.svg":
+            return self.qr_landing_svg()
+        if path == "/go":
+            return self.handle_landing_scan()
         if path == "/api/status":
             with _lock:
                 st = STORE.load()
@@ -418,7 +426,10 @@ class Handler(BaseHTTPRequestHandler):
             data = public_status(st)
             data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
                         scan_total=st["scan_total"], denied_total=st["denied_total"],
-                        devices=len(st["scanners"]), log=st["log"][-50:][::-1], store=STORE.name,
+                        devices=len(st["scanners"]), log=st["log"][-80:][::-1], store=STORE.name,
+                        session_id=st.get("session_id", 1), session_label=st.get("session_label", "Phiên #1"),
+                        landing_qr_url=f"{self.base()}/go", landing_scans=st.get("landing_scans", 0),
+                        landing_log=st.get("landing_log", [])[-100:][::-1],
                         you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
             return self._json(data)
         if path.startswith("/s/"):
@@ -470,15 +481,49 @@ class Handler(BaseHTTPRequestHandler):
                         base = st["close_at"] if st["close_at"] and st["close_at"] > now else now
                         st["close_at"] = base + extra
                     else:
-                        delay = max(0.0, float(body.get("delay_min") or 0)) * 60
-                        dur = max(0.0, float(body.get("duration_min") or 0)) * 60
+                        delay_min = max(0.0, float(body.get("delay_min") or 0))
+                        dur_min = max(0.0, float(body.get("duration_min") or 0))
+                        delay = delay_min * 60
+                        dur = dur_min * 60
                         st["open_at"] = now + delay if delay else None
                         st["close_at"] = (now + delay + dur) if dur else None
                         st["enabled"] = True
+                        # Tạo phiên mới và tự đặt lại bộ đếm nhưng giữ nguyên lịch sử
+                        sid = int(st.get("session_id") or 1) + 1
+                        dur_txt = f"{dur_min:g}p" if dur_min else "mở"
+                        delay_txt = f"chờ {delay_min:g}p · " if delay_min else ""
+                        label = f"Phiên #{sid} · {vn_time(now)[11:16]} ({delay_txt}{dur_txt})"
+                        st["session_id"] = sid
+                        st["session_label"] = label
+                        st.update(scanners={}, scan_total=0, denied_total=0)
+                        st["log"] = (st["log"] + [{
+                            "t": vn_time(now),
+                            "result": "session",
+                            "device": "ADMIN",
+                            "session": label,
+                            "ua": f"Bắt đầu {label} · tự đặt lại bộ đếm",
+                        }])[-MAX_LOG:]
                 except (TypeError, ValueError):
                     return self._json({"error": "Số phút không hợp lệ"}, 400)
             elif action == "reset":
-                st.update(scanners={}, scan_total=0, denied_total=0, log=[])
+                mode = body.get("mode")
+                if mode == "counter" or body.get("keep_log") is True:
+                    sid = int(st.get("session_id") or 1) + 1
+                    label = f"Phiên #{sid} · {vn_time(now)[11:16]} (reset)"
+                    st["session_id"] = sid
+                    st["session_label"] = label
+                    st.update(scanners={}, scan_total=0, denied_total=0)
+                    st["log"] = (st["log"] + [{
+                        "t": vn_time(now),
+                        "result": "reset",
+                        "device": "ADMIN",
+                        "session": label,
+                        "ua": "Đặt lại bộ đếm (giữ nguyên lịch sử quét)",
+                    }])[-MAX_LOG:]
+                elif mode == "log":
+                    st["log"] = []
+                else:
+                    st.update(scanners={}, scan_total=0, denied_total=0, log=[])
             elif action == "rotate":
                 st["code"] = secrets.token_urlsafe(6)
                 st["prev_codes"] = []
@@ -516,6 +561,33 @@ class Handler(BaseHTTPRequestHandler):
                 xmldecl=False, svgns=True, omitsize=True)
         headers = {"Content-Disposition": 'attachment; filename="m31_autocvat_qr.svg"'} if dl else None
         self._send(200, buf.getvalue(), "image/svg+xml", headers)
+
+    def qr_landing_svg(self):
+        dl = "dl" in parse_qs(urlparse(self.path).query)
+        qr = segno.make(f"{self.base()}/go", error="m")
+        buf = io.BytesIO()
+        qr.save(buf, kind="svg", scale=10, border=2, dark="#000000", light="#ffffff",
+                xmldecl=False, svgns=True, omitsize=True)
+        headers = {"Content-Disposition": 'attachment; filename="m31_landing_qr.svg"'} if dl else None
+        self._send(200, buf.getvalue(), "image/svg+xml", headers)
+
+    def handle_landing_scan(self):
+        ua = (self.headers.get("User-Agent") or "")[:160]
+        device = self._device() or secrets.token_urlsafe(9)
+        now = time.time()
+        with _lock:
+            st = STORE.load()
+            st["landing_scans"] = int(st.get("landing_scans") or 0) + 1
+            llog = list(st.get("landing_log") or [])
+            llog.append({"t": vn_time(now), "device": device[:6], "ua": ua})
+            st["landing_log"] = llog[-MAX_LOG:]
+            STORE.save(st)
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header("Location", "/")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Set-Cookie", f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
 
     def team_photo(self, mid: str):
         if not re.fullmatch(r"[a-z0-9_-]{1,32}", mid):
@@ -621,7 +693,10 @@ class Handler(BaseHTTPRequestHandler):
                 rec["hits"] += 1
             else:
                 st["denied_total"] += 1
-            st["log"] = (st["log"] + [{"t": vn_time(now), "result": result, "device": device[:6], "ua": ua}])[-MAX_LOG:]
+            st["log"] = (st["log"] + [{
+                "t": vn_time(now), "result": result, "device": device[:6],
+                "session": st.get("session_label") or "Phiên #1", "ua": ua,
+            }])[-MAX_LOG:]
             STORE.save(st)
             status = public_status(st)
             target = st["target_url"]

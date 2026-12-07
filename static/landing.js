@@ -3,15 +3,108 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- scroll: progress bar + sticky topbar ---------- */
+  /* ---------- Crack The Egg intro preloader (loading + búa đập trứng) ---------- */
+  (function runIntro() {
+    const splash = $('intro-splash');
+    if (!splash) return;
+    if (reduce) { splash.remove(); return; }
+    const fill = $('intro-fill'), pct = $('intro-pct'), msg = $('intro-msg');
+    let closed = false;
+    function close() {
+      if (closed) return;
+      closed = true;
+      splash.classList.add('is-done');
+      setTimeout(() => splash.remove(), 400);
+    }
+    const skip = $('intro-skip');
+    if (skip) skip.addEventListener('click', close);
+
+    const t0 = performance.now(), loadDur = 2600;
+    const runners = $('intro-runners'), pack = $('runner-pack');
+    function step(t) {
+      if (closed) return;
+      const k = Math.min(1, (t - t0) / loadDur);
+      const eased = k < 0.85 ? (k / 0.85) * 0.92 : 0.92 + ((k - 0.85) / 0.15) * 0.08;
+      const p = Math.round(eased * 100);
+      if (fill) fill.style.width = p + '%';
+      if (pct) pct.textContent = p + '%';
+      if (runners && pack) {
+        const trackW = Math.max(120, runners.clientWidth - pack.offsetWidth);
+        pack.style.transform = `translate3d(${(eased * trackW).toFixed(1)}px, 0, 0)`;
+      }
+      if (msg) {
+        if (p < 32) msg.textContent = 'Đang nạp M31 Engine…';
+        else if (p < 68) msg.textContent = 'Khởi động AutoCVAT + YOLO26s…';
+        else if (p < 96) msg.textContent = 'Đuổi bắt frame lỗi… 🍄';
+        else msg.textContent = 'Sẵn sàng đập trứng! 🔨';
+      }
+      if (k < 1) {
+        requestAnimationFrame(step);
+      } else {
+        if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
+        splash.classList.add('is-smash');
+        setTimeout(close, 950);
+      }
+    }
+    requestAnimationFrame(step);
+  })();
+
+  /* ---------- luôn cuộn về đầu trang khi load lại ---------- */
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  function scrollToTopNow() {
+    try { window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); }
+    catch { window.scrollTo(0, 0); }
+  }
+  scrollToTopNow();
+  addEventListener('load', () => requestAnimationFrame(scrollToTopNow));
+  addEventListener('pageshow', (e) => { if (e.persisted) scrollToTopNow(); });
+
+  /* ---------- scroll: progress bar + sticky topbar + scrollspy ---------- */
   const topbar = document.querySelector('.topbar');
+  const navLinks = [...document.querySelectorAll('.topbar .nav a[data-nav]')];
+  const spySections = ['story', 'problem', 'arch', 'team'].map((id) => ({ id, el: $(id) })).filter((s) => s.el);
+
+  function setActiveNav(key) {
+    navLinks.forEach((a) => {
+      const on = a.dataset.nav === key;
+      a.classList.toggle('is-active', on);
+      if (on) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }
+
+  function updateScrollSpy() {
+    const y = window.scrollY || document.documentElement.scrollTop;
+    const h = document.documentElement;
+    const offset = (topbar ? topbar.offsetHeight : 76) + 70;
+    let active = 'qr';
+    if (y + window.innerHeight >= h.scrollHeight - 40) {
+      active = 'team';
+    } else {
+      for (const s of spySections) {
+        const top = s.el.getBoundingClientRect().top + y;
+        if (y + offset >= top) active = s.id;
+      }
+    }
+    if (active === 'arch') {
+      const modelsTab = document.querySelector('.arch-tab[data-tab="models"]');
+      if (modelsTab && modelsTab.classList.contains('is-active')) active = 'models';
+    }
+    setActiveNav(active);
+  }
+
   function onScroll() {
     const h = document.documentElement;
     const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
     $('progress-line').style.width = (p * 100).toFixed(2) + '%';
     topbar.classList.toggle('scrolled', h.scrollTop > 10);
+    updateScrollSpy();
   }
   addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', updateScrollSpy, { passive: true });
+  document.querySelectorAll('.arch-tab, [data-goto-tab]').forEach((el) =>
+    el.addEventListener('click', () => setTimeout(updateScrollSpy, 30))
+  );
   onScroll();
 
   /* ---------- reveal on scroll (stagger trong cùng hàng) ---------- */
@@ -62,88 +155,23 @@
   let refreshing = false;
   const now = () => Date.now() + offset;
 
-  /* ---------- Spoiler: hạt li ti bay lượn kiểu Telegram ---------- */
-  function Spoiler(canvas, opts = {}) {
-    const ctx = canvas.getContext('2d');
-    const dpr = Math.min(devicePixelRatio || 1, 2);
-    const color = opts.color || '17,17,17';
-    let W = 0, H = 0, parts = [], running = false, burst = null, raf = 0;
-    function size() {
-      const r = canvas.getBoundingClientRect();
-      if (!r.width) return false;
-      W = r.width; H = r.height;
-      canvas.width = W * dpr; canvas.height = H * dpr;
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      const n = Math.round(W * H / (opts.density || 26));
-      parts = Array.from({ length: n }, () => ({
-        x: Math.random() * W, y: Math.random() * H,
-        vx: (Math.random() - .5) * 14, vy: (Math.random() - .5) * 14,
-        r: Math.random() * 1.1 + .45, a: Math.random(), da: (Math.random() * .8 + .3) * (Math.random() < .5 ? -1 : 1),
-      }));
-      return true;
-    }
-    let last = 0;
-    function frame(t) {
-      raf = requestAnimationFrame(frame);
-      const dt = Math.min(.05, (t - (last || t)) / 1000); last = t;
-      ctx.clearRect(0, 0, W, H);
-      let alive = 0;
-      for (const p of parts) {
-        if (burst) {
-          // toả ra từ điểm chạm rồi mờ dần
-          const dx = p.x - burst.x, dy = p.y - burst.y, d = Math.hypot(dx, dy) || 1;
-          const k = Math.max(0, (burst.t - d / 260));
-          p.x += dx / d * 340 * dt * (k > 0 ? 1 : 0); p.y += dy / d * 340 * dt * (k > 0 ? 1 : 0);
-          p.a -= k > 0 ? dt * 2.6 : 0;
-        } else {
-          p.x += p.vx * dt; p.y += p.vy * dt;
-          if (Math.random() < .02) { p.vx += (Math.random() - .5) * 8; p.vy += (Math.random() - .5) * 8; }
-          p.vx = Math.max(-16, Math.min(16, p.vx)); p.vy = Math.max(-16, Math.min(16, p.vy));
-          if (p.x < 0) p.x += W; if (p.x > W) p.x -= W; if (p.y < 0) p.y += H; if (p.y > H) p.y -= H;
-          p.a += p.da * dt; if (p.a > 1 || p.a < .15) p.da *= -1;
-        }
-        if (p.a > 0) {
-          alive++;
-          ctx.fillStyle = `rgba(${color},${Math.max(0, Math.min(1, p.a)).toFixed(3)})`;
-          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 6.283); ctx.fill();
-        }
-      }
-      if (burst) { burst.t += dt; if (!alive || burst.t > 1.4) { stop(); burst.done && burst.done(); burst = null; } }
-    }
-    function start() { if (running) return; if (!size()) { setTimeout(start, 120); return; } running = true; last = 0; raf = requestAnimationFrame(frame); }
-    function stop() { running = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, W, H); }
-    function reveal(x, y, done) {
-      if (!running || reduce) { stop(); done && done(); return; }
-      burst = { x: x ?? W / 2, y: y ?? H / 2, t: 0, done };
-    }
-    addEventListener('resize', () => { if (running && !burst) size(); });
-    return { start, stop, reveal, get running() { return running; } };
-  }
-
+  /* ---------- QR privacy shield (pure CSS, 0% CPU) ---------- */
   const qrFrame = $('qr-frame');
-  const qrSpoiler = Spoiler($('qr-spoiler'), { density: 22 });
-  const waitSpoiler = Spoiler($('wait-spoiler'), { density: 40, color: '120,53,15' });
   let revealed = false;
-  function setRevealed(on, ev) {
+  function setRevealed(on) {
     revealed = on;
     $('qr-toggle').textContent = on ? '🙈 Ẩn mã QR' : '👁 Hiện mã QR';
     if (on) {
       loadQr();
-      const r = $('qr-spoiler').getBoundingClientRect();
-      const x = ev && ev.clientX ? ev.clientX - r.left : undefined, y = ev && ev.clientY ? ev.clientY - r.top : undefined;
       qrFrame.classList.remove('is-hidden');
-      qrFrame.classList.add('revealing');
-      qrSpoiler.reveal(x, y, () => qrFrame.classList.remove('revealing'));
     } else {
-      qrFrame.classList.remove('revealing');
       qrFrame.classList.add('is-hidden');
       $('qr-img').removeAttribute('src');
       shownVer = null;
-      qrSpoiler.start();
     }
   }
-  $('qr-reveal-hit').addEventListener('click', (e) => setRevealed(true, e));
-  $('qr-toggle').addEventListener('click', (e) => setRevealed(!revealed, e));
+  $('qr-reveal-hit').addEventListener('click', () => setRevealed(true));
+  $('qr-toggle').addEventListener('click', () => setRevealed(!revealed));
 
   let shownVer = null;
   function loadQr() {
@@ -195,14 +223,10 @@
     if (mode === 'open') {
       if (prev !== 'open') openSeenAt = now();
       if (revealed) loadQr();
-      else if (!qrSpoiler.running) qrSpoiler.start();
     } else {
       $('qr-img').removeAttribute('src'); // không để lộ mã khi chưa mở / đã quét
       shownVer = null;
-      qrSpoiler.stop();
     }
-    if (mode === 'scheduled') waitSpoiler.start(); else waitSpoiler.stop();
-    $('rotate-note').hidden = !s.auto_rotate;
     pollEvery(s.auto_rotate && mode === 'open' ? 2000 : 4000);
     if (mode === 'message') {
       const [icon, title, text, cls] = MSG[s.view];

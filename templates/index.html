@@ -7,7 +7,12 @@
 <meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=9">
+<link rel="stylesheet" href="/static/landing.css?v=15">
+<script>
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  window.scrollTo(0, 0);
+</script>
 <script type="importmap">
 { "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
@@ -16,25 +21,96 @@
 </script>
 </head>
 <body>
+<div class="intro-splash" id="intro-splash" aria-label="Đang tải M31 AutoCVAT">
+  <button class="intro-skip" id="intro-skip" type="button">Bỏ qua ⏭</button>
+  <div class="intro-stage" id="intro-stage">
+    <div class="intro-badge">TEAM A-005 · CRACK THE EGG 2026</div>
+    <div class="intro-art">
+      <svg class="intro-svg" viewBox="0 0 260 190" aria-hidden="true">
+        <!-- bóng dưới đất -->
+        <ellipse class="egg-shadow" cx="118" cy="166" rx="46" ry="10" fill="rgba(15,23,42,.18)"/>
+        <!-- tia nổ comic khi búa đập -->
+        <g class="egg-boom">
+          <polygon points="118,44 128,74 162,56 144,86 176,94 144,108 160,136 128,118 118,148 106,118 74,136 92,108 60,94 92,86 74,56 106,74" fill="#fbbf24" stroke="#000" stroke-width="3" stroke-linejoin="round"/>
+          <text x="118" y="102" text-anchor="middle" font-family="ui-monospace,Consolas,monospace" font-weight="900" font-size="18" fill="#0f172a">CRACK!</text>
+        </g>
+        <!-- nửa dưới quả trứng -->
+        <g class="egg-bot">
+          <path d="M74 114 L92 104 L106 118 L120 102 L134 118 L148 104 L162 114 C162 144 144 162 118 162 C92 162 74 144 74 114 Z" fill="#fef3c7" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+        </g>
+        <!-- nửa trên quả trứng -->
+        <g class="egg-top">
+          <path d="M118 44 C92 44 74 84 74 114 L92 104 L106 118 L120 102 L134 118 L148 104 L162 114 C162 84 144 44 118 44 Z" fill="#fffbeb" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
+          <!-- chấm sao trên vỏ trứng -->
+          <polygon points="112,72 115,80 124,80 117,85 119,93 112,88 105,93 107,85 100,80 109,80" fill="#fbbf24" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+        </g>
+        <!-- mảnh vỡ văng ra -->
+        <g class="egg-shards">
+          <polygon points="62,78 72,72 74,84" fill="#fbbf24" stroke="#000" stroke-width="2.5"/>
+          <polygon points="168,72 180,68 176,82" fill="#fffbeb" stroke="#000" stroke-width="2.5"/>
+          <circle cx="80" cy="54" r="5" fill="#ef4444" stroke="#000" stroke-width="2"/>
+          <circle cx="164" cy="48" r="4.5" fill="#22c55e" stroke="#000" stroke-width="2"/>
+        </g>
+        <!-- cây búa (xoay quanh cán bên phải) -->
+        <g class="intro-hammer">
+          <rect x="172" y="72" width="14" height="72" rx="4" fill="#d97706" stroke="#000" stroke-width="3.5"/>
+          <rect x="150" y="42" width="58" height="32" rx="6" fill="#0f172a" stroke="#000" stroke-width="3.5"/>
+          <rect x="150" y="42" width="16" height="32" rx="4" fill="#fbbf24" stroke="#000" stroke-width="3.5"/>
+          <rect x="192" y="42" width="16" height="32" rx="4" fill="#fbbf24" stroke="#000" stroke-width="3.5"/>
+        </g>
+      </svg>
+    </div>
+    <div class="intro-bar-wrap">
+      <div class="intro-runners" id="intro-runners" aria-hidden="true">
+        <!-- Nấm chạy trước, 3 linh vật khung ảnh (Full / Hybrid / Manual) đuổi theo sát nút -->
+        <div class="runner-pack" id="runner-pack">
+          <div class="mascot m-bot m-man">
+            <i class="m-ant"></i>
+            <span class="m-body"><i class="m-eye l"></i><i class="m-eye r"></i></span>
+            <i class="m-leg l"></i><i class="m-leg r"></i>
+          </div>
+          <div class="mascot m-bot m-hy">
+            <i class="m-ant"></i>
+            <span class="m-body"><i class="m-eye l"></i><i class="m-eye r"></i></span>
+            <i class="m-leg l"></i><i class="m-leg r"></i>
+          </div>
+          <div class="mascot m-bot m-full">
+            <i class="m-ant"></i>
+            <span class="m-body"><i class="m-eye l"></i><i class="m-eye r"></i></span>
+            <i class="m-leg l"></i><i class="m-leg r"></i>
+          </div>
+          <div class="mascot m-shroom">
+            <span class="m-cap"><i></i><i></i></span>
+            <span class="m-stem"><i class="m-eye l"></i><i class="m-eye r"></i></span>
+          </div>
+        </div>
+      </div>
+      <div class="intro-bar"><i id="intro-fill"></i></div>
+      <div class="intro-meta"><span id="intro-msg">Đang nạp M31 Engine…</span><b id="intro-pct">0%</b></div>
+    </div>
+  </div>
+</div>
 <div class="progress-line" id="progress-line"></div>
 
 <header class="topbar">
-  <div class="wrap topbar-inner">
-    <a class="brand" href="#top">
-      <img src="/static/logo.png" alt="AutoCVAT logo">
-      <div class="title-group">
-        <span class="title">Team A-005</span>
-        <span class="subtitle">Crack The Egg • 2026</span>
-      </div>
-    </a>
-    <nav class="nav">
-      <a class="btn btn-secondary btn-sm" href="#story">Câu chuyện</a>
-      <a class="btn btn-secondary btn-sm" href="#problem">Vấn đề</a>
-      <a class="btn btn-secondary btn-sm" href="#arch">Kiến trúc</a>
-      <a class="btn btn-secondary btn-sm" href="#arch" data-goto-tab="models">Mô hình</a>
-      <a class="btn btn-secondary btn-sm" href="#team">Thành viên</a>
-      <a class="btn btn-dark btn-sm" href="#qr">Quét QR</a>
-    </nav>
+  <div class="wrap">
+    <div class="topbar-inner">
+      <a class="brand" href="#top" data-nav="top">
+        <img src="/static/logo.png" alt="AutoCVAT logo">
+        <div class="title-group">
+          <span class="title">Team A-005</span>
+          <span class="subtitle">Crack The Egg • 2026</span>
+        </div>
+      </a>
+      <nav class="nav" aria-label="Điều hướng chính">
+        <a class="btn btn-secondary btn-sm" href="#story" data-nav="story">Câu chuyện</a>
+        <a class="btn btn-secondary btn-sm" href="#problem" data-nav="problem">Vấn đề</a>
+        <a class="btn btn-secondary btn-sm" href="#arch" data-nav="arch" data-goto-tab="flow">Kiến trúc</a>
+        <a class="btn btn-secondary btn-sm" href="#arch" data-nav="models" data-goto-tab="models">Mô hình</a>
+        <a class="btn btn-secondary btn-sm" href="#team" data-nav="team">Thành viên</a>
+        <a class="btn btn-dark btn-sm" href="#qr" data-nav="qr">Quét QR</a>
+      </nav>
+    </div>
   </div>
 </header>
 
@@ -78,9 +154,6 @@
 
     <!-- QR CARD -->
     <div class="qr-col reveal">
-      <div class="egg" aria-hidden="true">
-        <svg viewBox="0 0 80 100"><path class="egg-shell" d="M40 4C20 4 6 38 6 60a34 34 0 0 0 68 0C74 38 60 4 40 4z"/><path class="egg-crack" d="M10 56l12-6 8 8 10-10 9 9 10-8 11 6"/></svg>
-      </div>
       <div class="card qr-card" id="qr">
         <div class="card-head">
           <span class="qr-kicker">Mã nguồn AutoCVAT + M31</span>
@@ -91,14 +164,12 @@
         <div class="qr-panel" data-panel="open">
           <div class="qr-frame pop is-hidden" id="qr-frame">
             <img id="qr-img" alt="Mã QR dẫn tới kho mã nguồn AutoCVAT + M31" width="280" height="280">
-            <canvas class="spoiler" id="qr-spoiler" aria-hidden="true"></canvas>
+            <div class="qr-shield" id="qr-shield" aria-hidden="true"></div>
             <button class="spoiler-hit" id="qr-reveal-hit" type="button">
               <span class="spoiler-pill">👁 Chạm để hiện mã</span>
             </button>
-            <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
           </div>
           <button class="btn btn-secondary btn-sm qr-toggle" id="qr-toggle" type="button">👁 Hiện mã QR</button>
-          <div class="rotate-note" id="rotate-note" hidden>🔄 Mã tự đổi sau mỗi lượt quét</div>
           <div class="closing" id="closing" hidden>
             <div class="closing-row"><span>Mã đóng sau</span><b id="close-cd">--:--</b></div>
             <div class="meter thin"><i id="close-meter"></i></div>
@@ -108,7 +179,6 @@
         <!-- trạng thái: chờ mở -->
         <div class="qr-panel" data-panel="scheduled">
           <div class="wait-box">
-            <canvas class="spoiler soft" id="wait-spoiler" aria-hidden="true"></canvas>
             <div class="wait-title">Mã QR sẽ hiển thị sau</div>
             <div class="countdown" id="open-cd">
               <div class="cd"><b data-u="h">00</b><small>giờ</small></div>
@@ -155,14 +225,92 @@
       <h3 class="story-h">22h đêm tại Job CVAT <span class="hl-sm">#402</span>: vì sao AI pre-label lại làm <u>chậm</u> người gán?</h3>
     </div>
     <div class="night-frame" aria-hidden="true">
-      <div class="nf-sky"></div>
-      <div class="nf-road"></div>
+      <svg class="nf-scene" viewBox="0 0 640 400" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="nfSky" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#070b14"/>
+            <stop offset="100%" stop-color="#172033"/>
+          </linearGradient>
+          <linearGradient id="nfRoad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#1a2438"/>
+            <stop offset="100%" stop-color="#0b1120"/>
+          </linearGradient>
+          <radialGradient id="nfGlare1" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95"/>
+            <stop offset="35%" stop-color="#fbbf24" stop-opacity="0.45"/>
+            <stop offset="100%" stop-color="#fbbf24" stop-opacity="0"/>
+          </radialGradient>
+          <radialGradient id="nfGlare2" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="0.92"/>
+            <stop offset="35%" stop-color="#93c5fd" stop-opacity="0.42"/>
+            <stop offset="100%" stop-color="#60a5fa" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <!-- Sky & distant city skyline -->
+        <rect width="640" height="202" fill="url(#nfSky)"/>
+        <path d="M0 202 L0 162 L38 162 L38 140 L78 140 L78 168 L124 168 L124 132 L168 132 L168 176 L220 176 L220 156 L265 156 L265 182 L375 182 L375 150 L438 150 L438 172 L500 172 L500 138 L558 138 L558 164 L640 164 L640 202 Z" fill="#0f172a"/>
+
+        <!-- Sidewalks & wet 2-lane road in true perspective -->
+        <rect y="200" width="640" height="200" fill="#1e293b"/>
+        <!-- Road asphalt polygon: left curb (210,200)->(20,400), right curb (430,200)->(620,400) -->
+        <polygon points="210,200 430,200 620,400 20,400" fill="url(#nfRoad)"/>
+        <!-- Curb lines -->
+        <line x1="210" y1="200" x2="20" y2="400" stroke="#64748b" stroke-width="3" opacity="0.75"/>
+        <line x1="430" y1="200" x2="620" y2="400" stroke="#64748b" stroke-width="3" opacity="0.75"/>
+        <!-- Yellow center lane divider (x = 320) -->
+        <polygon points="318,210 322,210 324,234 316,234" fill="#fbbf24" opacity="0.7"/>
+        <polygon points="315,252 325,252 328,292 312,292" fill="#fbbf24" opacity="0.78"/>
+        <polygon points="310,316 330,316 335,368 305,368" fill="#fbbf24" opacity="0.85"/>
+        <polygon points="304,386 336,386 339,400 301,400" fill="#fbbf24" opacity="0.9"/>
+
+        <!-- Streetlamp 1 on LEFT sidewalk curb (base x=186, y=225), arm curving over left lane -->
+        <path d="M186 225 L186 96 Q186 84 202 86 L232 92" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="234" cy="94" r="54" fill="url(#nfGlare1)"/>
+        <circle cx="234" cy="94" r="5.5" fill="#fef9c3"/>
+        <!-- Streetlamp 2 on RIGHT sidewalk curb (base x=486, y=258), arm curving over right lane -->
+        <path d="M486 258 L486 108 Q486 96 470 98 L442 104" fill="none" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="440" cy="106" r="46" fill="url(#nfGlare2)"/>
+        <circle cx="440" cy="106" r="5" fill="#e0f2fe"/>
+
+        <!-- Wet reflections under cars -->
+        <ellipse cx="214" cy="316" rx="58" ry="10" fill="#ef4444" opacity="0.22"/>
+        <ellipse cx="394" cy="292" rx="44" ry="8" fill="#f97316" opacity="0.2"/>
+
+        <!-- Car 1 cleanly inside LEFT lane (x = 152..276, wheels y = 308) -->
+        <g transform="translate(148,218)">
+          <path d="M16 40 L32 12 L98 12 L114 40 Z" fill="#334155" stroke="#64748b" stroke-width="2"/>
+          <path d="M24 38 L37 18 L93 18 L106 38 Z" fill="#0f172a"/>
+          <rect x="6" y="38" width="118" height="40" rx="9" fill="#475569" stroke="#64748b" stroke-width="2"/>
+          <rect x="14" y="74" width="22" height="15" rx="4" fill="#090d16"/>
+          <rect x="94" y="74" width="22" height="15" rx="4" fill="#090d16"/>
+          <rect x="12" y="48" width="20" height="10" rx="3" fill="#ef4444"/>
+          <rect x="98" y="48" width="20" height="10" rx="3" fill="#ef4444"/>
+          <rect x="46" y="58" width="38" height="11" rx="2" fill="#e2e8f0"/>
+        </g>
+
+        <!-- Car 2 cleanly inside RIGHT lane (x = 342..446, wheels y = 286) -->
+        <g transform="translate(342,214)" opacity="0.92">
+          <path d="M14 32 L26 10 L78 10 L90 32 Z" fill="#1e293b" stroke="#475569" stroke-width="1.6"/>
+          <path d="M20 30 L30 15 L74 15 L84 30 Z" fill="#0f172a"/>
+          <rect x="5" y="30" width="94" height="33" rx="7" fill="#334155" stroke="#475569" stroke-width="1.6"/>
+          <rect x="12" y="60" width="18" height="12" rx="3" fill="#090d16"/>
+          <rect x="74" y="60" width="18" height="12" rx="3" fill="#090d16"/>
+          <rect x="11" y="38" width="16" height="8" rx="2" fill="#f97316"/>
+          <rect x="77" y="38" width="16" height="8" rx="2" fill="#f97316"/>
+        </g>
+
+        <!-- Dark pedestrian standing on RIGHT sidewalk (x = 532..578, feet y = 318) -->
+        <g transform="translate(532,208)" opacity="0.78">
+          <circle cx="23" cy="18" r="10" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+          <path d="M9 34 C9 29 37 29 37 34 L40 72 L31 72 L29 108 L24 108 L23 74 L20 74 L17 108 L12 108 L11 72 L6 72 Z" fill="#0f172a" stroke="#475569" stroke-width="1.5"/>
+        </g>
+      </svg>
       <div class="nf-rain"></div>
-      <span class="bx ok" style="left:12%;top:52%;width:24%;height:26%"><em>car 0.96</em></span>
-      <span class="bx fp" style="left:46%;top:20%;width:14%;height:16%"><em>FP</em></span>
-      <span class="bx fp" style="left:64%;top:30%;width:10%;height:12%"><em>FP</em></span>
-      <span class="bx loc" style="left:40%;top:56%;width:20%;height:24%"><em>Loc</em></span>
-      <span class="bx fn" style="left:78%;top:58%;width:9%;height:22%"><em>Silent FN</em></span>
+      <span class="bx ok" style="left:22.8%;top:54.5%;width:21.5%;height:25%"><em>car 0.96</em></span>
+      <span class="bx fp" style="left:29.5%;top:13.5%;width:14.5%;height:19%"><em>FP · chói đèn</em></span>
+      <span class="bx fp" style="left:62.5%;top:17.5%;width:12%;height:16.5%"><em>FP</em></span>
+      <span class="bx loc" style="left:50.5%;top:50%;width:19%;height:24%"><em>Loc · lệch</em></span>
+      <span class="bx fn" style="left:82%;top:50.5%;width:10%;height:31%"><em>Silent FN</em></span>
       <div class="nf-hud">JOB #402 · 22:00 · MƯA · CHÓI ĐÈN</div>
     </div>
   </div>
@@ -268,6 +416,7 @@
         <ul id="h-info-list"></ul>
         <div class="hud-info-o" id="h-info-o"></div>
       </aside>
+      <button class="game-sfx-btn" id="h-sfx" type="button" title="Bật/tắt âm thanh & nhạc nền" aria-label="Bật/tắt âm thanh">🔊</button>
     </div>
     <div class="game-ctrl">
       <div class="hud-btns">
@@ -276,7 +425,7 @@
         <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ Frame đêm mưa</button>
         <button class="btn btn-secondary btn-sm" id="h-auto">⏸ Tự động</button>
         <button class="btn btn-dark btn-sm" id="h-3d">🧊 Xem 3D</button>
-        <button class="btn btn-secondary btn-sm" id="h-view" hidden title="Đặt lại góc nhìn 3D">⟲ Góc nhìn</button>
+        <button class="btn btn-secondary btn-sm" id="h-view" title="Chuyển góc nhìn Bám theo / Toàn cảnh">🗺 Toàn cảnh</button>
       </div>
       <div class="hud-log" id="h-log">Đang mở màn…</div>
       <div class="game-hint">Bấm vào từng khối / ống / lâu đài để xem trạm đó làm gì. Bản 2D: vuốt ngang để xem cả màn chơi. Bản 3D: kéo để xoay, cuộn hoặc chụm hai ngón để phóng to, chuột phải hoặc hai ngón để dịch.</div>
@@ -351,7 +500,7 @@
   </footer>
 </main>
 
-<script src="/static/landing.js?v=7"></script>
-<script src="/static/arch.js?v=12"></script>
+<script src="/static/landing.js?v=12"></script>
+<script src="/static/arch.js?v=19"></script>
 </body>
 </html>
