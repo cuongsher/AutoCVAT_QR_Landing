@@ -6,6 +6,8 @@
     { "source": "/", "destination": "/api/index" },
     { "source": "/admin", "destination": "/api/index" },
     { "source": "/qr.svg", "destination": "/api/index" },
+    { "source": "/qr-landing.svg", "destination": "/api/index" },
+    { "source": "/go", "destination": "/api/index" },
     { "source": "/s/:code", "destination": "/api/index" },
     { "source": "/api/status", "destination": "/api/index" },
     { "source": "/api/team", "destination": "/api/index" },

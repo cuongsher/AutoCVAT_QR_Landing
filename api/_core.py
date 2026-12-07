@@ -583,7 +583,7 @@ class Handler(BaseHTTPRequestHandler):
             st["landing_log"] = llog[-MAX_LOG:]
             STORE.save(st)
         self.send_response(HTTPStatus.FOUND)
-        self.send_header("Location", "/")
+        self.send_header("Location", f"{self.base()}/")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Set-Cookie", f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax")
         self.send_header("Content-Length", "0")

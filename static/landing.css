@@ -480,7 +480,7 @@ main.wrap { padding-top: 12px; }
   transform: translateY(101%); transition: transform .35s cubic-bezier(.2,.8,.2,1);
 }
 .member.is-lead .m-info { background: #1c1917; }
-.member:hover .m-info, .member:focus-within .m-info, .member.show-info .m-info { transform: none; }
+.member.show-info .m-info { transform: none; }
 .m-info-name { font-size: 16px; font-weight: 800; color: #fff; }
 .m-info-pos { display: inline-block; align-self: flex-start; font-size: 11.5px; font-weight: 800; color: #000; background: var(--yellow); border: 1.5px solid #000; border-radius: 3px; padding: 1px 7px; }
 .m-info p { font-size: 12.8px; line-height: 1.45; color: #cbd5e1; }

@@ -296,4 +296,60 @@
   pollEvery(4000);
   setInterval(tick, 250);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
+  /* ---------- thẻ thành viên: tự quay lại avatar sau 5s không tương tác ---------- */
+  (function initTeamCards() {
+    const cards = [...document.querySelectorAll('.member')];
+    if (!cards.length) return;
+    const IDLE_MS = 5000;
+    const timers = new WeakMap();
+
+    function closeCard(card) {
+      clearTimeout(timers.get(card));
+      timers.delete(card);
+      card.classList.remove('show-info');
+      if (document.activeElement === card) card.blur();
+    }
+    function armTimer(card) {
+      clearTimeout(timers.get(card));
+      timers.set(card, setTimeout(() => closeCard(card), IDLE_MS));
+    }
+    function openCard(card) {
+      cards.forEach((other) => { if (other !== card) closeCard(other); });
+      card.classList.add('show-info');
+      armTimer(card);
+    }
+
+    cards.forEach((card) => {
+      const info = card.querySelector('.m-info');
+      card.addEventListener('pointerenter', (e) => {
+        if (e.pointerType !== 'touch') openCard(card);
+      });
+      card.addEventListener('pointerleave', (e) => {
+        if (e.pointerType !== 'touch') closeCard(card);
+      });
+      card.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (card.classList.contains('show-info')) armTimer(card);
+        else openCard(card);
+      });
+      card.addEventListener('focus', () => openCard(card));
+      card.addEventListener('pointermove', () => {
+        if (card.classList.contains('show-info')) armTimer(card);
+      }, { passive: true });
+      card.addEventListener('touchstart', () => {
+        if (card.classList.contains('show-info')) armTimer(card);
+      }, { passive: true });
+      if (info) {
+        info.addEventListener('scroll', () => {
+          if (card.classList.contains('show-info')) armTimer(card);
+        }, { passive: true });
+        info.addEventListener('wheel', () => {
+          if (card.classList.contains('show-info')) armTimer(card);
+        }, { passive: true });
+      }
+    });
+
+    document.addEventListener('click', () => cards.forEach(closeCard));
+  })();
 })();
