@@ -1,0 +1,698 @@
+/* M31 — Kiến trúc mô hình: (1) game đi cảnh pixel, (2) kiến trúc tổng thể, (3) chi tiết mô hình.
+   Đồ họa vẽ hoàn toàn bằng code (không dùng sprite/asset của game nào). */
+(function () {
+  'use strict';
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  /* =================================================================
+     DỮ LIỆU — lấy từ build_phase/m31, m31_core, m31_audit, reports
+     ================================================================= */
+  const Q = 8.32; // T-14: q cố định, n_cal = 300, rank 271
+
+  const STATIONS = {
+    input: {
+      k: 'Trạm 0 · Đầu vào', t: 'Ảnh + metadata vào AutoCVAT',
+      items: ['Ảnh dashcam / BDD100K đi vào qua <b>Widget trên CVAT</b> hoặc <b>Batch CLI</b> (<code>python -m m31_core.cli</code>).',
+        'Chỉ nhận metadata trong whitelist: <code>weather</code>, <code>scene</code>, <code>timeofday</code> (T-02).',
+        'Đường online <b>không bao giờ nhận ground-truth</b>: trường GT bị từ chối ngay cả khi lồng trong metadata.'],
+      o: 'Ra: ảnh + metadata đã lọc → Detector Adapter',
+    },
+    detector: {
+      k: 'Trạm 1 · Detector', t: 'YOLO26s BDD10 (đã khóa ở T-03)',
+      items: ['Checkpoint <code>weights/bdd10_best.pt</code> (DetectionBench, train trên BDD100K train), SHA-256 <code>47a879af…</code>.',
+        'Cấu hình khóa: <code>imgsz 640</code>, <code>conf 0.25</code>, NMS IoU <code>0.65</code>, CPU FP32.',
+        'Đủ <b>10 lớp BDD10</b>, không thiếu lớp; thắng YOLO11n COCO và YOLO26s COCO (COCO7 thiếu 3 lớp).',
+        '<code>detector_adapter.py</code>: fail-closed khi thiếu weights, lưu requested/resolved/hash, chuẩn hóa <code>xyxy</code> ảnh gốc + <code>confidence 0..1</code>.'],
+      o: 'Ra: prediction chuẩn hóa (box, lớp, conf, hash)',
+    },
+    guards: {
+      k: 'Trạm 2 · Cổng an toàn', t: 'Guards + AutoQC hình học',
+      items: ['<code>guards.py</code>: chặn GT, kiểm schema, box sai hình học → Manual thay vì lỗi.',
+        '<code>autoqc.py</code>: box suy biến (&lt;16 px² hoặc cạnh &lt;3 px), trùng lặp IoU ≥ 0.85, box nhỏ &lt;20 px, chồng lấn IoU &gt; 0.65.',
+        'Metadata đêm / mưa / sương mù / thiếu → không bao giờ được đi Full.'],
+      o: 'Ra: cờ QC từng box + cờ rủi ro ảnh',
+    },
+    estimator: {
+      k: 'Trạm 3 · Estimator (T-13)', t: 'Đặc trưng No-GT → linear_cpu',
+      items: ['<code>features.py</code>: <b>43 đặc trưng box</b> + <b>48 đặc trưng ảnh</b> (confidence, hình học, thống kê prediction, metadata). Không có GT.',
+        'LogisticRegression → P(TP) từng box; Ridge → <b>B̂</b> (công sửa, edit-units) và <b>N̂</b> (số đối tượng cần có).',
+        'Học trên MetaTrain (996 ảnh, 14.201 box), chọn trên Tune (400 ảnh): MAE B̂ 3.54, Brier 0.115, AUROC 0.833.'],
+      o: 'Ra: P(TP) từng box, B̂, N̂',
+    },
+    conformal: {
+      k: 'Trạm 4 · Conformal (T-14)', t: 'Khoảng tin cậy 90% cho B̂',
+      items: ['Split conformal trên 300 ảnh Calib độc lập: residual |B − B̂|, thứ hạng k = ⌈(n+1)·0.9⌉ = 271.',
+        `q cố định = <b>${Q}</b> edit-units → khoảng <code>[max(0, B̂ − q), B̂ + q]</code>.`,
+        'Coverage 90% là tính chất biên (marginal), không phải bảo đảm cho từng ảnh hay ảnh OOD.'],
+      o: 'Ra: B_upper = B̂ + q',
+    },
+    router: {
+      k: 'Trạm 5 · Router 3 lối', t: 'Full / Hybrid / Manual + QC',
+      items: ['<b>Full-assisted</b>: không cờ rủi ro, mọi box đạt ngưỡng giữ và <code>B̂ + q ≤ 1.0 · N̂</code>.',
+        '<b>Hybrid-assisted</b>: có box đáng giữ lẫn box cần review / xóa (box vùng xám vẫn hiển thị).',
+        '<b>Manual</b>: zero-box, metadata xấu, interval vượt N̂, input lỗi → xóa trắng, vẽ mới.',
+        'Trên Tune 400 ảnh: 1 Full · 59 Hybrid · 340 Manual, không ảnh assisted nào bị lợi ích âm. QC luôn bật.'],
+      o: 'Ra: route + lý do + box đã gắn keep / review / drop',
+    },
+    full: { k: 'Lối Full', t: 'Giữ toàn bộ pre-label', items: ['Annotator chỉ duyệt nhanh rồi QC.', 'Ca điển hình: cao tốc ban ngày, xe rõ, conf 0.91–0.96.'], o: 'Ít thao tác nhất khi model tốt' },
+    hybrid: { k: 'Lối Hybrid', t: 'Giữ một phần, đánh dấu phần còn lại', items: ['Box keep (xanh) giữ nguyên, box review (cam) cần xem lại, box drop (đỏ) là ứng viên xóa — raw vẫn lưu, có thể khôi phục.', 'Ca điển hình: giao lộ đông, còn sót vật thể.'], o: 'Giảm công mà không bỏ lỗi' },
+    manual: { k: 'Lối Manual', t: 'Xóa trắng — vẽ tay nhanh hơn', items: ['Pre-label làm chậm người gán (anchoring, phải xóa từng box rác).', 'Ca điển hình: đêm mưa, chói đèn, xe máy &lt;25 px.'], o: 'Tránh bẫy “sửa còn lâu hơn vẽ”' },
+    cvat: {
+      k: 'Đích · CVAT', t: 'Trả kết quả về AutoCVAT / CVAT',
+      items: ['Widget hiển thị bảng M31: preview / apply / undo, cảnh báo scope / uncalibrated / zero-box.',
+        '<code>exporter.py</code>: CVAT XML 1.1 + COCO, kiểm tra round-trip.',
+        'Telemetry <code>m31.pilot_telemetry.v1</code> cho Pilot 3 điều kiện (Manual · AutoCVAT-base · AutoCVAT+M31).'],
+      o: 'Mỗi kết quả lưu detector_id, estimator_id, calibration_id, policy_id',
+    },
+  };
+
+  const SCEN = {
+    day: { name: 'Frame ban ngày', color: '#ffffff', film: '#22c55e', boxes: 6, qc: 0, bhat: 1.2, nhat: 14, route: 'full', ai: 2, man: 14 },
+    hybrid: { name: 'Frame sót vật thể', color: '#fff7ed', film: '#f97316', boxes: 9, qc: 2, bhat: 4.8, nhat: 16, route: 'hybrid', ai: 6, man: 16 },
+    night: { name: 'Frame đêm mưa', color: '#1e293b', film: '#ef4444', boxes: 17, qc: 6, bhat: 14.6, nhat: 12, route: 'manual', ai: 26, man: 12 },
+  };
+  const ROUTE_NAME = { full: 'FULL', hybrid: 'HYBRID', manual: 'MANUAL' };
+
+  /* =================================================================
+     TAB
+     ================================================================= */
+  const tabs = document.querySelectorAll('.arch-tab');
+  function openTab(name) {
+    tabs.forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
+    document.querySelectorAll('.arch-pane').forEach((p) => {
+      const on = p.dataset.pane === name; p.hidden = !on; p.classList.toggle('is-active', on);
+      if (on) p.classList.add('in');
+    });
+    if (name === 'flow') game && game.resize();
+  }
+  tabs.forEach((b) => b.addEventListener('click', () => openTab(b.dataset.tab)));
+  document.querySelectorAll('[data-goto-tab]').forEach((a) => a.addEventListener('click', () => openTab(a.dataset.gotoTab)));
+
+  /* =================================================================
+     (1) GAME ĐI CẢNH
+     ================================================================= */
+  const W = 1080, H = 340, G = 292; // thế giới logic (px), G = mặt đất
+  const PIPES = [
+    { id: 'full', x: 742, h: 34, c1: '#22c55e', c2: '#15803d' },
+    { id: 'hybrid', x: 812, h: 48, c1: '#fb923c', c2: '#c2410c' },
+    { id: 'manual', x: 882, h: 62, c1: '#f87171', c2: '#b91c1c' },
+  ];
+  const BLOCKS = [
+    { id: 'detector', x: 170, y: 228, txt: 'AI' },
+    { id: 'estimator', x: 420, y: 228, txt: 'B̂' },
+    { id: 'conformal', x: 540, y: 228, txt: 'q' },
+  ];
+  const GATE_X = 292, ROUTER_X = 650, IN_X = 52, EXIT_X = 960, CASTLE_X = 1030;
+
+  let game = null;
+  const canvas = $('game-canvas');
+  if (canvas) game = makeGame();
+
+  function makeGame() {
+    const box = $('game'), layer = $('game-layer'), ctx = canvas.getContext('2d');
+    let cssW = 0, cssH = 0, scale = 1, viewW = W, camX = 0, camTarget = 0, dragX = null, userCam = 0;
+    const chars = [], coins = [], sparks = [];
+    const bump = {}; // id khối -> thời gian nảy
+    let auto = true, autoT = 0, seq = 0, t0 = performance.now(), last = t0, visible = false;
+    const counts = { total: 0, full: 0, hybrid: 0, manual: 0, saved: 0 };
+    let flagColor = '#fbbf24', flagUp = 0;
+    const clouds = [{ x: 120, y: 58, s: 1.2 }, { x: 420, y: 40, s: 0.9 }, { x: 700, y: 70, s: 1.1 }, { x: 980, y: 46, s: 1 }];
+
+    // ---- nhãn HTML (hỗ trợ tiếng Việt, sắc nét trên điện thoại) ----
+    const LABELS = [
+      { id: 'input', x: IN_X, y: G - 52, html: '📥 Ảnh vào<small>Widget · CLI</small>' },
+      { id: 'detector', x: 170, y: 194, html: '① Detector<small>YOLO26s BDD10</small>' },
+      { id: 'guards', x: GATE_X, y: G - 62, html: '② Guards + AutoQC<small>chặn GT · cờ hình học</small>' },
+      { id: 'estimator', x: 420, y: 194, html: '③ Estimator T-13<small>P(TP) · B̂ · N̂</small>' },
+      { id: 'conformal', x: 540, y: 194, html: '④ Conformal<small>q = ' + Q + '</small>' },
+      { id: 'router', x: ROUTER_X, y: G - 70, html: '⑤ Router<small>3 lối + QC</small>', cls: 'dark' },
+      { id: 'full', x: 742, y: G - 34 - 6, html: 'FULL', cls: 'full' },
+      { id: 'hybrid', x: 812, y: G - 48 - 6, html: 'HYBRID', cls: 'hy' },
+      { id: 'manual', x: 882, y: G - 62 - 6, html: 'MANUAL', cls: 'man' },
+      { id: 'cvat', x: CASTLE_X, y: G - 92, html: '🏰 CVAT<small>widget · XML · log</small>' },
+    ];
+    const labelEls = LABELS.map((L) => {
+      const el = document.createElement('div');
+      el.className = 'g-label ' + (L.cls || ''); el.innerHTML = L.html; el.dataset.id = L.id;
+      el.addEventListener('click', (e) => { e.stopPropagation(); showInfo(L.id); });
+      layer.appendChild(el); return { L, el };
+    });
+
+    function resize() {
+      const r = box.getBoundingClientRect();
+      if (!r.width) return;
+      cssW = r.width; cssH = r.height;
+      // máy tính: thấy cả màn chơi; điện thoại: lấp chiều cao, camera đi theo nhân vật
+      const s1 = cssW / W, s2 = cssH / H;
+      scale = s1 >= s2 * 0.8 ? Math.min(s1, s2 * 1.1) : s2;
+      viewW = cssW / scale;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(cssW * dpr); canvas.height = Math.round(cssH * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      clampCam();
+      render(now());
+    }
+    const maxCam = () => Math.max(0, W - viewW);
+    function clampCam() { camX = Math.max(0, Math.min(maxCam(), camX)); }
+    const offY = () => cssH - H * scale; // căn mặt đất xuống đáy
+    const sx = (x) => (x - camX) * scale + (viewW > W ? (cssW - W * scale) / 2 : 0);
+    const sy = (y) => y * scale + offY();
+
+    /* ---------- vẽ pixel ---------- */
+    const R = (x, y, w, h, c) => { ctx.fillStyle = c; ctx.fillRect(Math.round(sx(x)), Math.round(sy(y)), Math.ceil(w * scale), Math.ceil(h * scale)); };
+
+    function drawSky(t) {
+      ctx.fillStyle = '#6d8eff'; ctx.fillRect(0, 0, cssW, cssH);
+      // đồi xa
+      for (const hx of [80, 360, 610, 900]) {
+        const hw = 150, hh = 54;
+        ctx.fillStyle = '#4ade80'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(2, scale * 1.6);
+        ctx.beginPath(); ctx.ellipse(sx(hx), sy(G), hw / 2 * scale, hh * scale, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = '#16a34a';
+        R(hx - 14, G - 34, 4, 8, '#15803d'); R(hx + 10, G - 24, 4, 8, '#15803d');
+      }
+      // mây trôi
+      for (const c of clouds) {
+        const x = ((c.x + t * 6 * c.s) % (W + 120)) - 60;
+        cloud(x, c.y, c.s);
+      }
+    }
+    function cloud(x, y, s) {
+      const p = [[8, 8, 32, 12], [0, 14, 48, 10], [16, 2, 16, 8]];
+      for (const [a, b, w, h] of p) R(x + a * s, y + b * s, w * s, h * s, '#000');
+      for (const [a, b, w, h] of p) R(x + a * s + 1.5, y + b * s + 1.5, w * s - 3, h * s - 3, '#fff');
+    }
+    function drawGround() {
+      const T = 16;
+      for (let x = Math.floor(camX / T) * T - T; x < camX + viewW + T; x += T) {
+        for (let y = G; y < H; y += T) {
+          R(x, y, T, T, '#c2410c');
+          R(x, y, T, 1.2, '#fdba74'); R(x, y, 1.2, T, '#fdba74');
+          R(x, y + T / 2, T, 1, '#7c2d12'); R(x + ((y / T) % 2 ? T / 2 : 0), y, 1, T / 2, '#7c2d12');
+        }
+      }
+      R(camX - 10, G - 1, viewW + 20, 1.5, '#000');
+    }
+    function bush(x) {
+      ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.5, scale * 1.2);
+      for (const [dx, r] of [[0, 9], [12, 12], [24, 9]]) {
+        ctx.beginPath(); ctx.arc(sx(x + dx), sy(G), r * scale, Math.PI, 0); ctx.fill(); ctx.stroke();
+      }
+    }
+    function pipe(x, h, c1, c2, label) {
+      const top = G - h;
+      R(x - 12, top + 8, 24, h - 8, '#000'); R(x - 10.5, top + 8, 21, h - 8, c1); R(x - 10.5, top + 8, 5, h - 8, '#fff6');
+      R(x + 5, top + 8, 5.5, h - 8, c2);
+      R(x - 15, top, 30, 9, '#000'); R(x - 13.5, top + 1.5, 27, 6, c1); R(x - 13.5, top + 1.5, 6, 6, '#fff6'); R(x + 7, top + 1.5, 6.5, 6, c2);
+      if (label) { ctx.fillStyle = '#000'; ctx.font = `900 ${Math.max(7, 7 * scale)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.fillText(label, sx(x), sy(top + 22)); }
+    }
+    function block(b, t) {
+      const k = bump[b.id] ? Math.max(0, 1 - (t - bump[b.id]) / 0.25) : 0;
+      const y = b.y - Math.sin(k * Math.PI) * 6;
+      R(b.x - 9, y - 9, 18, 18, '#000');
+      R(b.x - 7.5, y - 7.5, 15, 15, '#f59e0b');
+      R(b.x - 7.5, y - 7.5, 15, 2, '#fde68a'); R(b.x - 7.5, y - 7.5, 2, 15, '#fde68a');
+      R(b.x + 5.5, y - 7.5, 2, 15, '#b45309'); R(b.x - 7.5, y + 5.5, 15, 2, '#b45309');
+      for (const [dx, dy] of [[-5.5, -5.5], [4, -5.5], [-5.5, 4], [4, 4]]) R(b.x + dx, y + dy, 1.5, 1.5, '#000');
+      ctx.fillStyle = '#000'; ctx.font = `900 ${Math.max(8, 9 * scale)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.txt, sx(b.x), sy(y + 0.5)); ctx.textBaseline = 'alphabetic';
+    }
+    function gate(t) {
+      const x = GATE_X;
+      R(x - 24, G - 44, 8, 44, '#000'); R(x - 22.5, G - 42.5, 5, 42.5, '#94a3b8');
+      R(x + 16, G - 44, 8, 44, '#000'); R(x + 17.5, G - 42.5, 5, 42.5, '#94a3b8');
+      R(x - 26, G - 50, 52, 8, '#000'); R(x - 24.5, G - 48.5, 49, 5, '#475569');
+      const scan = chars.some((c) => c.scanning);
+      const on = scan ? (Math.floor(t * 12) % 2 ? '#ef4444' : '#22c55e') : '#22c55e';
+      R(x - 3, G - 47.5, 6, 3, on);
+      if (scan) for (let i = 0; i < 4; i++) R(x - 16, G - 40 + i * 10 + ((t * 40) % 10), 32, 1.2, '#22d3ee');
+    }
+    function routerSign(t) {
+      const x = ROUTER_X;
+      R(x - 2, G - 46, 4, 46, '#000'); R(x - 1, G - 46, 2, 46, '#78716c');
+      R(x - 22, G - 62, 44, 20, '#000'); R(x - 20.5, G - 60.5, 41, 17, '#0f172a');
+      const lit = chars.find((c) => c.routing);
+      const cols = { full: '#22c55e', hybrid: '#fb923c', manual: '#ef4444' };
+      ['full', 'hybrid', 'manual'].forEach((r, i) => {
+        const c = lit && lit.s.route === r ? cols[r] : '#334155';
+        R(x - 16 + i * 12, G - 56, 8, 8, c);
+        if (lit && lit.s.route === r && Math.floor(t * 8) % 2) R(x - 17 + i * 12, G - 57, 10, 10, cols[r] + '88');
+      });
+    }
+    function castle(t) {
+      const x = CASTLE_X - 30, w = 60;
+      R(x, G - 56, w, 56, '#000'); R(x + 1.5, G - 54.5, w - 3, 54.5, '#d97706');
+      for (let i = 0; i < 5; i++) { R(x + i * 13, G - 64, 9, 10, '#000'); R(x + i * 13 + 1.5, G - 62.5, 6, 8, '#d97706'); }
+      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) R(x + 3 + c * 15 + (r % 2) * 7, G - 50 + r * 12, 12, 1, '#92400e');
+      R(CASTLE_X - 8, G - 22, 16, 22, '#000');
+      R(CASTLE_X - 6, G - 20, 12, 20, '#1c1917');
+      // cột cờ
+      const px = CASTLE_X + 40;
+      R(px, G - 110, 2.5, 110, '#000'); R(px - 2, G - 114, 6.5, 6.5, '#facc15');
+      const fy = G - 26 - flagUp * 76;
+      R(px - 22, fy, 22, 14, '#000'); R(px - 20.5, fy + 1.5, 19, 11, flagColor);
+    }
+    function drawBot(c, t) {
+      const s = c.s, x = c.x, y = c.y; // y = đáy nhân vật
+      if (c.hide) return;
+      const sink = c.sink || 0; // 0..1 chìm vào ống
+      ctx.save();
+      if (sink > 0) { ctx.beginPath(); ctx.rect(0, 0, cssW, sy(c.clipY)); ctx.clip(); }
+      const yy = y + sink * 22;
+      const walk = c.moving ? Math.floor(t * 10 + c.id) % 2 : 0;
+      // chân
+      R(x - 5, yy - 4, 3.5, 4 + (walk ? -1 : 0), '#000'); R(x + 1.5, yy - 4, 3.5, 4 + (walk ? 0 : -1), '#000');
+      // thân: khung ảnh (film)
+      R(x - 8, yy - 20, 16, 16, '#000');
+      R(x - 6.5, yy - 18.5, 13, 13, s.film);
+      R(x - 4.5, yy - 16.5, 9, 9, s.color);
+      // mắt
+      const dir = c.dir || 1;
+      R(x - 2.5 + dir, yy - 14.5, 1.6, 2.5, s.color === '#1e293b' ? '#fff' : '#000');
+      R(x + 1 + dir, yy - 14.5, 1.6, 2.5, s.color === '#1e293b' ? '#fff' : '#000');
+      // ăng-ten / mưa
+      R(x - 0.7, yy - 24, 1.4, 4, '#000'); R(x - 1.8, yy - 26, 3.6, 2.5, s.film);
+      if (c.key === 'night') for (let i = 0; i < 3; i++) R(x - 8 + i * 7 + ((t * 30 + i * 5) % 6), yy - 34 + ((t * 60 + i * 9) % 12), 1, 3, '#93c5fd');
+      ctx.restore();
+    }
+    function drawCoin(cn, t) {
+      const k = (t - cn.t0) / 0.7; if (k >= 1) { cn.dead = true; return; }
+      const y = cn.y - Math.sin(k * Math.PI) * 30 - k * 6;
+      const w = 7 * Math.abs(Math.cos(t * 14));
+      R(cn.x - w / 2 - 1, y - 6, w + 2, 12, '#000'); R(cn.x - w / 2, y - 5, w, 10, '#facc15');
+    }
+    function drawSpark(sp, t) {
+      const k = (t - sp.t0) / 0.9; if (k >= 1) { sp.dead = true; return; }
+      for (let i = 0; i < 8; i++) {
+        const a = i / 8 * Math.PI * 2, r = 6 + k * 26;
+        R(sp.x + Math.cos(a) * r, sp.y + Math.sin(a) * r * 0.8 - k * 10, 3, 3, i % 2 ? sp.c : '#fff');
+      }
+    }
+
+    /* ---------- nhân vật & kịch bản ---------- */
+    function pop(x, y, text, bg) {
+      const el = document.createElement('div');
+      el.className = 'g-pop'; el.textContent = text; if (bg) el.style.background = bg;
+      el.style.left = sx(x) + 'px'; el.style.top = sy(y) + 'px';
+      el._wx = x; el._wy = y;
+      layer.appendChild(el); setTimeout(() => el.remove(), 1600);
+    }
+    function log(html) { $('h-log').innerHTML = html; }
+    function bumpStat(id, v) { const b = $(id); b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+
+    function spawn(key) {
+      const s = SCEN[key]; const c = { id: ++seq, key, s, x: IN_X, y: G - 40, dir: 1, q: [], sink: 1, clipY: G - 40 };
+      const upper = +(s.bhat + Q).toFixed(1), lower = Math.max(0, s.bhat - Q).toFixed(1);
+      const target = PIPES.find((p) => p.id === s.route);
+      const Q_ = c.q;
+      Q_.push({ type: 'rise', dur: 0.5 });
+      Q_.push({ type: 'jump', to: IN_X + 30, y1: G, h: 18, dur: 0.45 });
+      Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ${s.name} vào dây chuyền…`) });
+      // ① detector
+      Q_.push({ type: 'walk', to: 170 });
+      Q_.push({ type: 'hit', block: 'detector', fn: () => { pop(170, 218, `+${s.boxes} box`, '#fde68a'); coinAt(170, 212); log(`<b>#${c.id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp).`); } });
+      // ② gate
+      Q_.push({ type: 'walk', to: GATE_X });
+      Q_.push({ type: 'scan', dur: 0.8, fn: () => { pop(GATE_X, G - 66, s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); log(`<b>#${c.id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${c.key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); } });
+      // ③ estimator
+      Q_.push({ type: 'walk', to: 420 });
+      Q_.push({ type: 'hit', block: 'estimator', fn: () => { pop(420, 218, `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); coinAt(420, 212); log(`<b>#${c.id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); } });
+      // ④ conformal
+      Q_.push({ type: 'walk', to: 540 });
+      Q_.push({ type: 'hit', block: 'conformal', fn: () => { pop(540, 218, `[${lower}, ${upper}]`, '#e9d5ff'); coinAt(540, 212); log(`<b>#${c.id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); } });
+      // ⑤ router
+      Q_.push({ type: 'walk', to: ROUTER_X - 14 });
+      Q_.push({ type: 'route', dur: 0.9, fn: () => {
+        pop(ROUTER_X, G - 74, '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
+        const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
+        log(`<b>#${c.id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
+      } });
+      // nhảy qua các ống phía trước rồi chui vào ống đích
+      let x = ROUTER_X - 14;
+      for (const p of PIPES) {
+        if (p === target) {
+          Q_.push({ type: 'walk', to: p.x - 30 });
+          Q_.push({ type: 'jump', to: p.x, y1: G - p.h, h: 26, dur: 0.55 });
+          Q_.push({ type: 'wait', dur: 0.25 });
+          Q_.push({ type: 'sinkIn', dur: 0.55, clip: G - p.h });
+          break;
+        }
+        Q_.push({ type: 'walk', to: p.x - 30 });
+        Q_.push({ type: 'jump', to: p.x + 30, y1: G, h: p.h + 30, dur: 0.75 });
+        x = p.x + 30;
+      }
+      Q_.push({ type: 'hideFor', dur: 0.45 });
+      Q_.push({ type: 'teleport', x: EXIT_X, clip: G - 28 });
+      Q_.push({ type: 'rise', dur: 0.45 });
+      Q_.push({ type: 'jump', to: EXIT_X + 26, y1: G, h: 14, dur: 0.4 });
+      Q_.push({ type: 'walk', to: CASTLE_X });
+      Q_.push({ type: 'enter', fn: () => finish(c) });
+      chars.push(c);
+      counts.total++; bumpStat('h-total', counts.total);
+    }
+    function coinAt(x, y) { coins.push({ x, y, t0: now() }); }
+    function finish(c) {
+      const s = c.s, saved = Math.max(0, s.man - s.ai);
+      const best = s.route === 'manual' ? s.man : s.ai;
+      counts[s.route]++; counts.saved += Math.abs(s.man - s.ai);
+      bumpStat({ full: 'h-full', hybrid: 'h-hy', manual: 'h-man' }[s.route], counts[s.route]);
+      bumpStat('h-saved', counts.saved);
+      flagColor = { full: '#22c55e', hybrid: '#fb923c', manual: '#ef4444' }[s.route]; flagUp = 0.001;
+      sparks.push({ x: CASTLE_X + 30, y: G - 100, t0: now(), c: flagColor });
+      pop(CASTLE_X, G - 70, `${best} ops thay vì ${Math.max(s.man, s.ai)}`, '#fde68a');
+      log(`<b>#${c.id}</b> 🏰 Tới CVAT qua lối <b>${ROUTE_NAME[s.route]}</b>: chỉ <b>${best}</b> thao tác (đổ bừa AI / vẽ tay sẽ tốn ${Math.max(s.man, s.ai)}). Tiết kiệm <b>${Math.abs(s.man - s.ai)}</b> ops.`);
+      void saved;
+    }
+    const now = () => (performance.now() - t0) / 1000;
+
+    function step(c, dt, t) {
+      const a = c.q[0];
+      c.moving = false;
+      if (!a) { c.dead = true; return; }
+      if (a.t === undefined) { a.t = 0; a.x0 = c.x; a.y0 = c.y; if (a.fn && (a.type === 'do')) { a.fn(); c.q.shift(); return; } }
+      a.t += dt;
+      const k = a.dur ? Math.min(1, a.t / a.dur) : 1;
+      switch (a.type) {
+        case 'walk': {
+          const sp = 78; const d = a.to - c.x; c.dir = Math.sign(d) || 1; c.moving = true;
+          if (Math.abs(d) <= sp * dt) { c.x = a.to; c.q.shift(); } else c.x += Math.sign(d) * sp * dt;
+          break;
+        }
+        case 'jump': {
+          c.moving = false; c.dir = Math.sign(a.to - a.x0) || c.dir;
+          c.x = a.x0 + (a.to - a.x0) * k;
+          c.y = a.y0 + (a.y1 - a.y0) * k - a.h * 4 * k * (1 - k);
+          if (k >= 1) c.q.shift();
+          break;
+        }
+        case 'hit': {
+          if (!a.dur) a.dur = 0.5;
+          const b = BLOCKS.find((B) => B.id === a.block);
+          const apex = G - (b.y + 9); // chạm đáy khối (đầu nhân vật cao 26)
+          const h = apex - 26 + 2;
+          const kk = Math.min(1, a.t / a.dur);
+          c.y = G - h * Math.sin(kk * Math.PI);
+          if (!a.fired && kk >= 0.5) { a.fired = true; bump[b.id] = t; a.fn && a.fn(); }
+          if (kk >= 1) { c.y = G; c.q.shift(); }
+          break;
+        }
+        case 'scan': c.scanning = true; if (!a.fired) { a.fired = true; a.fn(); } if (k >= 1) { c.scanning = false; c.q.shift(); } break;
+        case 'route': c.routing = true; if (!a.fired) { a.fired = true; a.fn(); } if (k >= 1) { c.routing = false; c.q.shift(); } break;
+        case 'wait': if (k >= 1) c.q.shift(); break;
+        case 'rise': c.sink = 1 - k; if (k >= 1) { c.sink = 0; c.q.shift(); } break;
+        case 'sinkIn': c.clipY = a.clip; c.sink = k; if (k >= 1) c.q.shift(); break;
+        case 'hideFor': c.hide = true; if (k >= 1) { c.hide = false; c.q.shift(); } break;
+        case 'teleport': c.x = a.x; c.y = G - 28 + 0; c.clipY = a.clip; c.sink = 1; c.y = G - 28; c.q.shift(); break;
+        case 'enter': c.hide = true; a.fn(); c.q.shift(); break;
+        default: c.q.shift();
+      }
+    }
+
+    function tick() {
+      const tn = performance.now(); let total = Math.min(0.25, (tn - last) / 1000); last = tn;
+      const t = now();
+      if (visible) {
+        // chia nhỏ bước thời gian để máy yếu / tab chậm vẫn chạy đúng tốc độ
+        while (total > 0) {
+          const dt = Math.min(0.03, total); total -= dt;
+          if (auto) { autoT -= dt; if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3]); autoT = 5.2; } }
+          for (const c of chars) step(c, dt, t);
+        }
+        const dt = 0.016;
+        for (let i = chars.length - 1; i >= 0; i--) if (chars[i].dead) chars.splice(i, 1);
+        if (flagUp > 0 && flagUp < 1) flagUp = Math.min(1, flagUp + dt * 1.4);
+        // camera theo nhân vật mới nhất khi màn hình hẹp
+        if (maxCam() > 0) {
+          const lead = chars.filter((c) => !c.hide).slice(-1)[0];
+          if (dragX === null && performance.now() - userCam > 2500 && lead) camTarget = lead.x - viewW * 0.45;
+          camX += (camTarget - camX) * Math.min(1, dt * 3);
+          clampCam();
+        } else camX = 0;
+        render(t);
+      }
+    }
+    function frame() { tick(); requestAnimationFrame(frame); }
+    // dự phòng khi requestAnimationFrame bị trình duyệt tạm dừng
+    setInterval(() => { if (performance.now() - last > 120) tick(); }, 60);
+    function render(t) {
+      drawSky(t);
+      bush(100); bush(345); bush(590); bush(930);
+      pipe(IN_X, 40, '#38bdf8', '#0369a1', 'IN');
+      gate(t); routerSign(t);
+      for (const b of BLOCKS) block(b, t);
+      for (const p of PIPES) pipe(p.x, p.h, p.c1, p.c2);
+      pipe(EXIT_X, 28, '#a3a3a3', '#525252');
+      castle(t);
+      for (const c of chars) drawBot(c, t);
+      for (const cn of coins) drawCoin(cn, t);
+      for (const sp of sparks) drawSpark(sp, t);
+      for (let i = coins.length - 1; i >= 0; i--) if (coins[i].dead) coins.splice(i, 1);
+      for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].dead) sparks.splice(i, 1);
+      drawGround();
+      // nhãn HTML
+      for (const { L, el } of labelEls) { el.style.left = sx(L.x) + 'px'; el.style.top = sy(L.y) + 'px'; }
+      layer.querySelectorAll('.g-pop').forEach((el) => { el.style.left = sx(el._wx) + 'px'; el.style.top = sy(el._wy) + 'px'; });
+    }
+
+    /* ---------- bảng thông tin ---------- */
+    function showInfo(id) {
+      const d = STATIONS[id]; if (!d) return;
+      $('h-info-k').textContent = d.k; $('h-info-t').textContent = d.t;
+      $('h-info-list').innerHTML = d.items.map((x) => `<li>${x}</li>`).join('');
+      $('h-info-o').textContent = d.o; $('h-info').hidden = false;
+      labelEls.forEach(({ el }) => el.classList.toggle('is-on', el.dataset.id === id));
+    }
+    $('h-info-close').onclick = () => { $('h-info').hidden = true; labelEls.forEach(({ el }) => el.classList.remove('is-on')); };
+    // bấm vào canvas: chọn trạm gần nhất
+    canvas.addEventListener('click', (e) => {
+      if (dragMoved) return;
+      const r = canvas.getBoundingClientRect();
+      const wx = (e.clientX - r.left - (viewW > W ? (cssW - W * scale) / 2 : 0)) / scale + camX;
+      const pts = [['input', IN_X], ['detector', 170], ['guards', GATE_X], ['estimator', 420], ['conformal', 540], ['router', ROUTER_X], ['full', 742], ['hybrid', 812], ['manual', 882], ['cvat', CASTLE_X]];
+      let best = null, bd = 1e9;
+      for (const [id, x] of pts) { const d = Math.abs(x - wx); if (d < bd) { bd = d; best = id; } }
+      if (bd < 45) showInfo(best);
+    });
+    // vuốt / kéo để xem màn chơi (màn hình hẹp)
+    let dragMoved = false, dragCam = 0;
+    canvas.addEventListener('pointerdown', (e) => { if (maxCam() <= 0) return; dragX = e.clientX; dragCam = camX; dragMoved = false; });
+    window.addEventListener('pointermove', (e) => {
+      if (dragX === null) return;
+      const dx = e.clientX - dragX; if (Math.abs(dx) > 4) dragMoved = true;
+      camX = camTarget = dragCam - dx / scale; clampCam(); userCam = performance.now();
+    });
+    window.addEventListener('pointerup', () => { dragX = null; setTimeout(() => { dragMoved = false; }, 0); });
+
+    document.querySelectorAll('[data-spawn]').forEach((b) => b.addEventListener('click', () => { spawn(b.dataset.spawn); userCam = 0; }));
+    $('h-auto').onclick = () => { auto = !auto; $('h-auto').textContent = auto ? '⏸ Tự động' : '▶ Tự động'; };
+
+    new ResizeObserver(resize).observe(box);
+    new IntersectionObserver((es) => { visible = es[0].isIntersecting; last = performance.now(); }, { threshold: 0.05 }).observe(box);
+    resize();
+    requestAnimationFrame(frame);
+    return { resize };
+  }
+
+  /* =================================================================
+     (2) KIẾN TRÚC TỔNG THỂ
+     ================================================================= */
+  const SYS = {
+    main: [
+      { cls: 'l-ui', h: 'Giao diện người dùng', code: 'CVAT 2.x', nodes: [
+        { id: 'cvat', b: 'CVAT 2.x (web)', s: 'Job / Task gán nhãn' },
+        { id: 'widget', b: 'Extension MV3 + Widget', s: 'Bảng M31: preview · apply · undo' },
+        { id: 'cli', b: 'Batch CLI', s: 'python -m m31_core.cli' },
+      ] },
+      { cls: 'l-api', h: 'AutoCVAT API', code: 'server.py · FastAPI :5000', nodes: [
+        { id: 'routes', b: '26 routes AutoCVAT', s: '/predict · /health · /status' },
+        { id: 'm31audit', b: 'POST /m31/audit', s: 'endpoint M31 mới' },
+        { id: 'fallback', b: 'Fallback < 300 ms', s: 'M31 lỗi → trả prelabel thô' },
+      ] },
+      { cls: 'l-det', h: 'Detector Adapter', code: 'detector_adapter.py', nodes: [
+        { id: 'yolo', b: 'YOLO26s BDD10', s: 'imgsz 640 · conf .25 · NMS .65' },
+        { id: 'identity', b: 'Model identity', s: 'requested / resolved / SHA-256' },
+        { id: 'normalize', b: 'Prediction chuẩn hóa', s: 'xyxy gốc · conf 0..1 · cache' },
+      ] },
+      { cls: 'l-core', h: 'M31 Core — online, không GT', code: 'm31_core/', nodes: [
+        { id: 'guards', b: 'guards.py', s: 'chặn GT · kiểm schema' },
+        { id: 'features', b: 'features.py + autoqc.py', s: '43 đặc trưng box · 48 ảnh' },
+        { id: 'baselines', b: 'baselines.py (B0/B1)', s: 'heuristic dự phòng' },
+        { id: 'mlest', b: 'ml_estimator.py (T-13)', s: 'P(TP) · B̂ · N̂' },
+        { id: 'conformal', b: 'conformal.py (T-14)', s: 'q = 8.32 · khoảng 90%' },
+        { id: 'router', b: 'release.py + router_rules.py', s: 'Full / Hybrid / Manual + QC' },
+        { id: 'exporter', b: 'exporter.py', s: 'CVAT XML 1.1 · COCO' },
+      ] },
+      { cls: 'l-out', h: 'Đầu ra', code: 'm31.core_output.v1', nodes: [
+        { id: 'out-score', b: 'quality_score + score_kind', s: 'heuristic hay ml, nói rõ' },
+        { id: 'out-route', b: 'route + reason + box keep/review/drop', s: 'raw luôn được giữ' },
+        { id: 'out-tele', b: 'Telemetry Pilot', s: 'm31.pilot_telemetry.v1' },
+      ] },
+    ],
+    side: { h: 'Offline · có GT (tách biệt)', nodes: [
+      { id: 'split', b: 'Dữ liệu & split (T-02)', s: 'MetaTrain 1000 · Tune 400 · Calib 300 · Test 300 · Pilot 30' },
+      { id: 'matcher', b: 'm31_audit/matcher.py (T-04)', s: 'edit-units · Hungarian' },
+      { id: 'deteval', b: 'evaluator.py + detection_eval.py', s: 'COCOeval AP50 · cùng lớp' },
+      { id: 'train', b: 'tools/m31_t13 · m31_t14', s: 'fit, chọn trên Tune, hiệu chuẩn Calib' },
+      { id: 'artifacts', b: 'Artifacts có checksum', s: 'estimator.pkl · release manifest' },
+    ] },
+    ext: { h: 'Mở rộng v2 (tùy chọn)', nodes: [
+      { id: 'critic', b: 'label_critic.py', s: 'hội đồng model khác họ + MobileSAM' },
+      { id: 'sam3', b: 'sam3_critic.py', s: 'SAM 3 FP16 · Colab GPU / cache' },
+      { id: 'embed', b: 'embedding_mining.py', s: 'dHash · trùng lặp · novelty' },
+      { id: 'temporal', b: 'temporal_mining.py', s: 'gap · flicker · bbox jump' },
+      { id: 'queue', b: 'mining_queue.py', s: 'P(x) = (aU + bN + cR) / C' },
+      { id: 'slice', b: 'slice_eval.py', s: 'ma trận điểm yếu theo slice' },
+      { id: 'bridge', b: 'cvat_bridge.py + zip_ingest.py', s: 'REST CVAT · nạp ZIP' },
+    ] },
+  };
+  const SYS_INFO = {
+    cvat: ['Giao diện', 'CVAT 2.x', { 'Vai trò': 'Nơi annotator mở job, xem pre-label và sửa nhãn. M31 không thay CVAT mà chỉ quyết định nên đưa vào bao nhiêu pre-label.', 'Kết nối': 'Widget nói chuyện với AutoCVAT server 127.0.0.1:5000 qua Service Worker (chống Mixed Content).', 'Kiểm chứng': 'Round-trip XML import/export là điều kiện để báo tích hợp CVAT (T-10).' }],
+    widget: ['Giao diện', 'Extension MV3 + Widget AutoCVAT', { 'Vai trò': 'Hiện bảng M31 trên từng frame: score, B̂ và khoảng, route đề xuất, box keep/review/drop.', 'Thao tác': 'Preview → Apply → Undo; cảnh báo scope / uncalibrated / zero-box.', 'Nguồn': 'web_client/devtools_snippet.js là nguồn chuẩn, propagate sang extension/bundle.js (T-06, Cường).' }],
+    cli: ['Giao diện', 'Batch CLI', { 'Lệnh': 'audit-cache · infer-and-audit · eval-offline', 'Vai trò': 'Chạy cả lô ảnh không cần CVAT: cache prediction → audit JSONL/CSV → overlay → XML.', 'Dùng chung': 'Cùng detector_adapter và m31_core với API, nên kết quả hai đường giống nhau.' }],
+    routes: ['AutoCVAT API', 'server.py — 26 routes', { 'Có sẵn': 'Inference YOLO, Pose 17 khớp, Face landmarks, AutoQC hình học, exporter COCO.', 'Đã vá (T-05)': 'Golden evaluator ghép sai lớp (:3845), map50_pct không phải AP (:3894), fallback model ngầm (:830).', 'Kiểm thử': 'pytest lõi 15/15 PASS ở baseline v2.16.0.' }],
+    m31audit: ['AutoCVAT API', 'POST /m31/audit', { 'Đầu vào': 'Ảnh hoặc prediction đã xác minh + metadata whitelist. Trường GT → lỗi 4xx.', 'Đầu ra': 'm31_core_output: score, B̂ + interval, route, lý do, box decisions, version IDs.', 'Bảo vệ': 'Thiếu artifact / sai checksum / sai detector → Manual, không bao giờ promote lên assisted.' }],
+    fallback: ['AutoCVAT API', 'Fallback < 300 ms', { 'Mục tiêu': 'M31 lỗi hoặc chậm thì widget vẫn chạy: trả prelabel thô như AutoCVAT gốc.', 'Ghi log': 'Lý do fallback được lưu để không lẫn với route thật.' }],
+    yolo: ['Detector', 'YOLO26s BDD10 (DetectionBench)', { 'Nguồn': 'dronefreak/bdd100k-yolo26s, train trên 85% BDD100K train + 15% holdout.', 'Cấu hình khóa': 'imgsz 640 · conf 0.25 · NMS IoU 0.65 · CPU FP32 · ultralytics 8.4.220.', 'Vì sao chọn': 'Đủ 10 lớp BDD10 (0 thiếu lớp), provenance độc lập đã xác minh; YOLO11n / YOLO26s COCO chỉ có 7 lớp.' }],
+    identity: ['Detector', 'Model identity fail-closed', { 'Vấn đề cũ': 'Thiếu weights thì AutoCVAT âm thầm dùng yolo11m.pt nhưng vẫn giữ tên cũ.', 'Sửa': 'Lưu requested / resolved / SHA-256 / class names; chế độ benchmark báo lỗi khi thiếu weights.' }],
+    normalize: ['Detector', 'Prediction chuẩn hóa', { 'Định dạng': 'xyxy theo pixel ảnh gốc, lớp canonical + lớp gốc, confidence 0..1, hash ảnh / weights / config.', 'Zero-box': 'Vẫn có record → route Manual với lý do no_predictions.', 'Cache': 'JSONL; key gồm mọi version để đổi model là vô hiệu cache.' }],
+    guards: ['M31 Core · 1', 'guards.py', { 'Làm gì': 'Từ chối ground-truth ở mọi trường lồng nhau, kiểm schema prediction và request.', 'Vì sao': 'Đảm bảo ước lượng thật sự No-GT như lúc dùng trên dữ liệu chưa gán.' }],
+    features: ['M31 Core · 2', 'features.py + autoqc.py', { 'Đặc trưng box (43)': 'confidence, toạ độ chuẩn hóa, lớp dự đoán, cờ hình học AutoQC, flip-TTA (tùy chọn).', 'Đặc trưng ảnh (48)': 'thống kê prediction, điểm P(TP) gộp, weather / scene / timeofday, tỉ lệ box nhỏ / chồng lấn.', 'Schema': 'Có thứ tự, missing policy và hash; scaler chỉ fit trên MetaTrain.' }],
+    baselines: ['M31 Core · 3', 'baselines.py — B0 / B1', { 'B0': 'B̂ = N_pred · (1 − mean_conf), N̂ = N_pred.', 'B1': 'điểm box = min(conf, health/100); cộng cờ AutoQC, blur, tối; metadata xấu cấm Full.', 'Dùng khi': 'Không có artifact ML hợp lệ → model_mode = rules, score_kind = heuristic.' }],
+    mlest: ['M31 Core · 4', 'ml_estimator.py — T-13 linear_cpu', { 'Mô hình': 'LogisticRegression (box TP/FP) + Ridge (B_full, N_GT_supported), seed 42, CPU.', 'Kết quả Tune': 'MAE B̂ 3.5445 · MAE N̂ 3.3740 · Brier 0.1152 · AUROC 0.8328.', 'Lưu ý': 'Chỉ tốt hơn B1_readout ~0.66% MAE; Spearman thấp hơn baseline — không kết luận ML tốt hơn mọi mặt.' }],
+    conformal: ['M31 Core · 5', 'conformal.py — T-14', { 'Công thức': 'k = ⌈(n+1)·0.9⌉ = 271 trên n_cal = 300; q = residual thứ k = 8.32.', 'Khoảng': '[max(0, B̂ − q), B̂ + q], độ rộng trước clip 16.65.', 'Giới hạn': 'Coverage marginal; không tự nới cho ảnh OOD; thiếu Calib hợp lệ → uncalibrated.' }],
+    router: ['M31 Core · 6', 'release.py + router_rules.py', { 'Luật': 'Full nếu không cờ, box đạt ngưỡng giữ và B̂ + q ≤ 1.0 · N̂; Hybrid khi lẫn box giữ / review; còn lại Manual.', 'Tune (400 ảnh)': '1 Full · 59 Hybrid · 340 Manual; tổng lợi ích proxy 588 edit-units, 0 ảnh assisted bị âm.', 'An toàn': 'QC luôn bật; box drop vẫn lưu raw và khôi phục được.' }],
+    exporter: ['M31 Core · 7', 'exporter.py', { 'Xuất': 'CVAT XML 1.1 và COCO (tái dùng COCOConverter của AutoCVAT).', 'Kiểm tra': 'Round-trip: xuất → đọc lại → so khớp box / lớp.' }],
+    'out-score': ['Đầu ra', 'quality_score', { 'Định nghĩa': '100 · mean P̂_TP trên box thuộc scope — ước lượng precision, không phải F1 / mAP.', 'Zero-box': 'quality_score = null, lý do no_predictions, route Manual.' }],
+    'out-route': ['Đầu ra', 'Route + lý do', { 'Nội dung': 'route, reason, qc_flag, quyết định keep / review / drop từng box, interval_status.', 'Truy vết': 'detector_id, estimator_id, calibration_id, policy_id, schema_version, scope hash.' }],
+    'out-tele': ['Đầu ra', 'Telemetry Pilot', { 'Thiết kế': '30 ảnh × 3 người (Kiên, Cường, Hùng), Latin square 3 điều kiện; Nhật Anh QC độc lập.', 'Đo': 'T_human = import + annotate + export + QC + rework; không suy giây từ số click.' }],
+    split: ['Offline', 'Dữ liệu BDD100K & split', { 'Chia': 'Theo scene/video, kiểm hash ảnh: MetaTrain / Tune / Calib / Test ≈ 1000 / 400 / 300 / 300 + 30 Pilot độc lập.', 'Quy tắc': 'MetaTrain fit · Tune chọn · Calib chỉ tính q · Test báo cáo cuối · Pilot không tham gia fit.' }],
+    matcher: ['Offline', 'Matcher edit-units (T-04 v2)', { 'Thuật toán': 'Ghép 1-1 tối đa tổng IoU bằng linear_sum_assignment, chỉ cặp IoU ≥ 0.50.', 'Phân loại': 'TP (cùng lớp, IoU ≥ .75) · relabel · resize (.50–.75) · both · delete · add.', 'Công thức': 'B_full = N_del + N_relabel + N_resize + 2·N_both + N_add; B_manual = N_GT.' }],
+    deteval: ['Offline', 'Evaluator phát hiện', { 'Sửa lỗi': 'Bắt buộc cùng lớp khi tính TP (GT pedestrian vs pred car = 1 FP + 1 FN).', 'Chỉ số': 'COCOeval AP50 / AP50:95, F1 ở ngưỡng vận hành, FP/FN theo lớp.' }],
+    train: ['Offline', 'Huấn luyện & hiệu chuẩn', { 'T-13': 'Ghi experiment_plan trước khi fit; so B0/B1 readout, linear_cpu, extra_trees_cpu trên Tune.', 'T-14': 'Plan ghi trước; thử Manual toàn bộ và tỉ lệ .50 / .75 / 1.00 — chọn 1.00.' }],
+    artifacts: ['Offline', 'Artifacts có checksum', { 'Gồm': 'estimator.pkl, feature_schema.json, calibration, policy, release manifest (SHA-256).', 'Nạp': 'Sai checksum / source → lỗi trước inference, fail-closed.' }],
+    critic: ['Mở rộng', 'Label Critic (hội đồng khác họ)', { 'Ý tưởng': 'Phá vòng lặp Teacher == Detector: kiểm tra SHA-256 & họ kiến trúc khác nhau, hợp nhất committee, MobileSAM kiểm biên box.', 'Đầu ra': '4 nhóm lỗi kiểu TIDE để review, không tự sửa nhãn.' }],
+    sam3: ['Mở rộng', 'SAM 3 Critic', { 'Chế độ': 'remote (Colab GPU) · offline_cache JSONL · local khi đủ VRAM.', 'Bảo vệ': 'Hardware preflight: GPU < 8 GB thì không chạy local.' }],
+    embed: ['Mở rộng', 'Embedding mining', { 'Mặc định CPU': 'dHash 64-bit + mô tả màu HSV/Lab + gradient Sobel (~2 ms/ảnh).', 'Tùy chọn': 'MobileNetV3-Small, CLIP, DINOv2.', 'Dùng cho': 'Loại ảnh trùng, điểm novelty, chống rò rỉ giữa các split.' }],
+    temporal: ['Mở rộng', 'Temporal mining', { 'Phát hiện': 'temporal_gap (mất ở t), flicker (chỉ có ở t), bbox_jump (nhảy bất thường).', 'Không cần': 'GT hay tracker nặng.' }],
+    queue: ['Mở rộng', 'Active mining queue', { 'Xếp hạng': 'P(x) = [a·U + b·N + c·R] / C dưới ngân sách gán nhãn.', 'Ràng buộc': 'Chặn trùng, giãn khung hình, hạn mức slice, 15–20% thăm dò.' }],
+    slice: ['Mở rộng', 'Slice evaluation', { 'Làm gì': 'Tự gắn slice từ pixel + hình học box, gộp metadata nếu có → ma trận điểm yếu 2D.' }],
+    bridge: ['Mở rộng', 'CVAT bridge + ZIP ingest', { 'cvat_bridge': 'REST CVAT 2.x: chia job / task thông minh, đẩy plan, audit cả task.', 'zip_ingest': 'Nạp ZIP an toàn, đọc prelabel CVAT XML / COCO / YOLO txt.' }],
+  };
+
+  function buildSys() {
+    const host = $('sys'); if (!host) return;
+    const node = (n) => `<button class="sys-node" data-id="${n.id}"><b>${esc(n.b)}</b><small>${esc(n.s)}</small></button>`;
+    host.innerHTML = `
+      <div class="sys-col side"><div class="sys-col-h">${esc(SYS.side.h)}</div>${SYS.side.nodes.map(node).join('')}</div>
+      <div class="sys-col main"><div class="sys-col-h">Đường online (không ground-truth)</div>
+        ${SYS.main.map((L) => `<div class="sys-layer ${L.cls}"><div class="sys-lh"><span>${esc(L.h)}</span><code>${esc(L.code)}</code></div><div class="sys-items">${L.nodes.map(node).join('')}</div></div>`).join('')}
+      </div>
+      <div class="sys-col ext"><div class="sys-col-h">${esc(SYS.ext.h)}</div>${SYS.ext.nodes.map(node).join('')}</div>`;
+    const show = (id) => {
+      const d = SYS_INFO[id]; if (!d) return;
+      host.querySelectorAll('.sys-node').forEach((b) => b.classList.toggle('is-on', b.dataset.id === id));
+      const entries = Object.entries(d[2]);
+      const half = Math.ceil(entries.length / 2);
+      const dl = (arr) => `<dl>${arr.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+      $('sys-detail').innerHTML = `<div class="k">${esc(d[0])}</div><h3>${esc(d[1])}</h3>${dl(entries.slice(0, half))}${dl(entries.slice(half))}`;
+    };
+    host.addEventListener('click', (e) => {
+      const b = e.target.closest('.sys-node'); if (!b) return;
+      show(b.dataset.id);
+      if (window.innerWidth < 1100) $('sys-detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+    show('mlest');
+  }
+
+  /* =================================================================
+     (3) CHI TIẾT MÔ HÌNH
+     ================================================================= */
+  const MODELS = [
+    { g: 'det', grp: 'Detector · đã chọn', name: 'YOLO26s BDD10 (DetectionBench)', file: 'weights/bdd10_best.pt · detector_adapter.py',
+      role: 'Sinh pre-label 10 lớp BDD (car, truck, bus, train, motorcycle, bicycle, pedestrian, rider, traffic light, traffic sign).',
+      io: 'Ảnh RGB → box xyxy, lớp, confidence', params: 'imgsz 640 · conf 0.25 · NMS IoU 0.65 · CPU FP32 · alias person→pedestrian, bike→bicycle, motor→motorcycle',
+      metrics: ['10/10 lớp', 'SHA-256 47a879af…', 'khóa 02/12 21:00'], status: ['ok', 'Đã khóa (T-03)'] },
+    { g: 'det', grp: 'Detector · ứng viên', name: 'YOLO11n COCO · YOLO26s COCO', file: 'reports/m31_t03/selection.json',
+      role: 'Ứng viên benchmark và baseline gần đường chạy AutoCVAT cũ.', io: 'Ảnh → box COCO (map sang BDD)',
+      params: 'Cùng ảnh Tune, cùng evaluator đã sửa (COCOeval, ghép cùng lớp)', metrics: ['chỉ 7 lớp COCO', 'thiếu pedestrian / rider / sign'],
+      status: ['no', 'Loại — thiếu lớp'] },
+    { g: 'core', grp: 'Baseline heuristic', name: 'B0 — mean confidence', file: 'm31_core/baselines.py',
+      role: 'Mốc so sánh đơn giản nhất cho công sửa.', io: 'Confidence các box trong scope → B̂, N̂',
+      params: 'B̂ = N_pred · (1 − mean_conf) · N̂ = N_pred · zero-box → null + Manual', metrics: ['AUROC box 0.823', 'B0_readout MAE 3.60'], status: ['ok', 'Có (T-09)'] },
+    { g: 'core', grp: 'Baseline heuristic', name: 'B1 — confidence × AutoQC × metadata', file: 'm31_core/baselines.py · configs/rules_v1.json',
+      role: 'Dự phòng khi không có artifact ML; nền cho router luật.', io: 'Conf + cờ hình học + metadata → điểm box, route',
+      params: 'điểm box = min(conf, health/100) · keep ≥ 0.70 · drop ≤ 0.30 · Full khi mean ≥ 0.80 · metadata xấu cấm Full', metrics: ['B1_readout MAE 3.57', 'score_kind = heuristic'], status: ['ok', 'Có (T-09)'] },
+    { g: 'core', grp: 'Đặc trưng', name: 'AutoQC hình học', file: 'm31_core/autoqc.py · server.py::audit_annotations',
+      role: 'Cờ lỗi hình học từng box, dùng làm đặc trưng chứ không tự sửa nhãn.', io: 'Box → cờ + health score',
+      params: 'suy biến < 16 px² hoặc cạnh < 3 px · trùng IoU ≥ 0.85 · nhỏ < 20 px · chồng lấn IoU > 0.65 · phạt 10/10/5', metrics: ['read-only'], status: ['ok', 'Có'] },
+    { g: 'core', grp: 'Estimator ML · đã chọn', name: 'linear_cpu — LogisticRegression + Ridge', file: 'm31_core/ml_estimator.py · artifacts/m31_t13/estimator.pkl',
+      role: 'P(TP) cho từng box; B̂ (edit-units) và N̂ (số đối tượng) cho từng ảnh.', io: '43 đặc trưng box + 48 đặc trưng ảnh (No-GT)',
+      params: 'StandardScaler fit MetaTrain · seed 42 · MetaTrain 996 ảnh / 14.201 box · chọn trên Tune 400 ảnh / 5.684 box',
+      metrics: ['MAE B̂ 3.5445', 'MAE N̂ 3.3740', 'Brier 0.1152', 'AUROC 0.8328'], status: ['wait', 'Chờ peer review (T-13)'] },
+    { g: 'core', grp: 'Estimator ML · ứng viên', name: 'extra_trees_cpu — ExtraTrees Classifier + Regressor', file: 'configs/t13_v1.json',
+      role: 'Ứng viên phi tuyến cùng đặc trưng.', io: 'Như linear_cpu', params: 'Giới hạn độ sâu / số cây cho CPU',
+      metrics: ['MAE B̂ 3.6294', 'Brier 0.1186'], status: ['no', 'Không chọn — kém hơn readout'] },
+    { g: 'core', grp: 'Hiệu chuẩn', name: 'Split Conformal 90% cho B_full', file: 'm31_core/conformal.py · release.py',
+      role: 'Biến B̂ thành khoảng có coverage danh định 90% để router dùng B_upper.', io: 'B̂ + artifact hiệu chuẩn → [lo, hi]',
+      params: 'n_cal 300 · k = ⌈(n+1)·0.9⌉ = 271 · residual tuyệt đối · q toàn cục', metrics: ['q = 8.32', 'độ rộng 16.65', '60 test PASS'], status: ['wait', 'Chờ peer review (T-14)'] },
+    { g: 'core', grp: 'Ra quyết định', name: 'Router 3 lối + policy', file: 'm31_core/router_rules.py · release.py',
+      role: 'Chọn Full / Hybrid / Manual, gắn keep / review / drop cho box, luôn bật QC.', io: 'P(TP), B̂ + q, N̂, cờ → route + lý do',
+      params: 'Full: không cờ và B̂ + q ≤ 1.0 · N̂ · thiếu interval / score / schema → Manual', metrics: ['Tune: 1 / 59 / 340', 'lợi ích proxy 588', '0 ảnh âm'], status: ['wait', 'Chờ tích hợp (T-15)'] },
+    { g: 'off', grp: 'Offline · nhãn huấn luyện', name: 'Matcher edit-units (T-04 v2)', file: 'm31_audit/matcher.py',
+      role: 'Tạo target B_full thật từ GT để huấn luyện và đánh giá estimator.', io: 'Pred + GT → số thao tác từng loại',
+      params: 'linear_sum_assignment · ghép IoU ≥ 0.50 · giữ IoU ≥ 0.75 · B_full = del + relabel + resize + 2·both + add', metrics: ['rà tay 20 ảnh', 'B_full 27.17 (v2)'], status: ['ok', 'Đã chốt 03/12'] },
+    { g: 'off', grp: 'Offline · đánh giá', name: 'Detection evaluator', file: 'm31_core/evaluator.py · m31_audit/detection_eval.py',
+      role: 'Đo detector đúng chuẩn, tách khỏi matcher công sửa.', io: 'Pred + GT → AP, F1, FP/FN theo lớp',
+      params: 'Ghép bắt buộc cùng lớp · COCOeval AP50 / AP50:95 · thiếu pycocotools → N/A', metrics: ['vá lỗi :3845'], status: ['ok', 'Có (T-05)'] },
+    { g: 'ext', grp: 'Mở rộng · kiểm nhãn', name: 'Label Critic + MobileSAM', file: 'm31_core/label_critic.py',
+      role: 'Hội đồng model khác họ kiến trúc để tránh "teacher = detector" và tìm lỗi nhãn kiểu TIDE.', io: 'Ảnh + nhãn CVAT → 4 nhóm ứng viên lỗi',
+      params: 'Kiểm SHA-256 & họ model độc lập · hợp nhất box có trọng số · MobileSAM kiểm biên', metrics: ['không tự sửa nhãn'], status: ['opt', 'Tùy chọn'] },
+    { g: 'ext', grp: 'Mở rộng · kiểm nhãn', name: 'SAM 3 FP16 Critic', file: 'm31_core/sam3_critic.py · tools/sam3_gpu_worker.py',
+      role: 'Kiểm biên box bằng mask khái niệm / exemplar.', io: 'Ảnh + box → box chặt từ mask',
+      params: 'remote Colab GPU · offline_cache JSONL (~1 ms/ảnh) · local cần GPU ≥ 8 GB', metrics: ['fail-closed preflight'], status: ['opt', 'Tùy chọn'] },
+    { g: 'ext', grp: 'Mở rộng · dữ liệu', name: 'Embedding & novelty mining', file: 'm31_core/embedding_mining.py',
+      role: 'Loại ảnh trùng, đo độ mới, chống rò rỉ giữa split.', io: 'Ảnh → embedding, nhóm trùng, novelty',
+      params: 'dHash 64-bit + HSV/Lab + Sobel (~2 ms/ảnh CPU) · tùy chọn MobileNetV3-Small / CLIP / DINOv2', metrics: ['zero-download mặc định'], status: ['opt', 'Tùy chọn'] },
+    { g: 'ext', grp: 'Mở rộng · dữ liệu', name: 'Temporal inconsistency mining', file: 'm31_core/temporal_mining.py',
+      role: 'Bắt lỗi theo chuỗi frame video.', io: 'Box các frame liên tiếp → gap / flicker / jump',
+      params: 'Nội suy box t−1 → t+1, ghép IoU, ngưỡng nhảy tâm / kích thước', metrics: ['không cần GT'], status: ['opt', 'Tùy chọn'] },
+    { g: 'ext', grp: 'Mở rộng · dữ liệu', name: 'Active mining queue', file: 'm31_core/mining_queue.py',
+      role: 'Chọn ảnh đáng gán nhất với ngân sách có hạn.', io: 'U (bất định), N (mới), R (rủi ro), C (chi phí) → hàng đợi',
+      params: 'P(x) = [a·U + b·N + c·R] / C · chặn trùng · giãn frame · hạn mức slice · 15–20% thăm dò', metrics: ['AL Pool Top-k'], status: ['opt', 'Tùy chọn'] },
+    { g: 'ext', grp: 'Mở rộng · đánh giá', name: 'Auto-slice evaluation', file: 'm31_core/slice_eval.py',
+      role: 'Tìm model yếu ở đâu (đêm, mưa, box nhỏ…).', io: 'Ảnh + box + metadata → ma trận slice 2D',
+      params: 'Slice từ thống kê pixel + hình học, gộp metadata BDD nếu có', metrics: ['dùng mọi dataset CVAT'], status: ['opt', 'Tùy chọn'] },
+  ];
+  const GROUPS = [['all', 'Tất cả'], ['det', 'Detector'], ['core', 'M31 Core'], ['off', 'Offline'], ['ext', 'Mở rộng']];
+  function buildModels() {
+    const host = $('models'); if (!host) return;
+    host.innerHTML = MODELS.map((m) => `
+      <article class="card model g-${m.g}" data-g="${m.g}">
+        <div class="model-h"><span class="grp">${esc(m.grp)}</span><h3>${esc(m.name)}</h3><span class="file">${esc(m.file)}</span></div>
+        <div class="model-b">
+          <span class="status-tag ${m.status[0]}">${esc(m.status[1])}</span>
+          <div class="row"><span>Vai trò</span><div>${esc(m.role)}</div></div>
+          <div class="row"><span>Vào → ra</span><div>${esc(m.io)}</div></div>
+          <div class="row"><span>Thông số</span><div>${esc(m.params)}</div></div>
+          <div class="metrics">${m.metrics.map((x) => `<i>${esc(x)}</i>`).join('')}</div>
+        </div>
+      </article>`).join('');
+    const f = $('model-filter');
+    f.innerHTML = GROUPS.map(([k, v], i) => `<button data-g="${k}" class="${i ? '' : 'is-active'}">${v} <small>(${k === 'all' ? MODELS.length : MODELS.filter((m) => m.g === k).length})</small></button>`).join('');
+    f.addEventListener('click', (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      f.querySelectorAll('button').forEach((x) => x.classList.toggle('is-active', x === b));
+      host.querySelectorAll('.model').forEach((m) => { m.hidden = b.dataset.g !== 'all' && m.dataset.g !== b.dataset.g; });
+    });
+  }
+
+  buildSys();
+  buildModels();
+
+  // chạm trên điện thoại: bật/tắt thông tin thành viên
+  document.querySelectorAll('.member').forEach((m) => m.addEventListener('click', () => {
+    if (matchMedia('(hover: none)').matches) m.classList.toggle('show-info');
+  }));
+})();

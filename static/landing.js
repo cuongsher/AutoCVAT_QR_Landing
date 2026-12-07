@@ -263,14 +263,6 @@
     }
   }
 
-  // nếu không tải được Three.js (mất mạng / chặn CDN) thì hiện sơ đồ tĩnh
-  setTimeout(() => {
-    if (!document.querySelector('#arch-canvas canvas')) {
-      $('arch-fallback').hidden = false;
-      $('h-log').textContent = 'Không tải được mô phỏng 3D — hiển thị sơ đồ tĩnh.';
-    }
-  }, 8000);
-
   let pollTimer = 0, pollMs = 0;
   function pollEvery(ms) {
     if (ms === pollMs) return;

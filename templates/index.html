@@ -6,14 +6,8 @@
 <title>M31: Auto-Label Correction Estimator — Team A-005</title>
 <meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
-<link rel="stylesheet" href="/static/style.css?v=3">
-<link rel="stylesheet" href="/static/landing.css?v=6">
-<script type="importmap">
-{ "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
-} }
-</script>
+<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/landing.css?v=7">
 </head>
 <body>
 <div class="progress-line" id="progress-line"></div>
@@ -31,6 +25,7 @@
       <a class="btn btn-secondary btn-sm" href="#story">Câu chuyện</a>
       <a class="btn btn-secondary btn-sm" href="#problem">Vấn đề</a>
       <a class="btn btn-secondary btn-sm" href="#arch">Kiến trúc</a>
+      <a class="btn btn-secondary btn-sm" href="#arch" data-goto-tab="models">Mô hình</a>
       <a class="btn btn-secondary btn-sm" href="#team">Thành viên</a>
       <a class="btn btn-dark btn-sm" href="#qr">Quét QR</a>
     </nav>
@@ -64,7 +59,7 @@
         </a>
         <a class="btn btn-secondary" href="#arch">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-          Xem mô phỏng 3D
+          Chơi sơ đồ luồng
         </a>
       </div>
       <div class="stats reveal">
@@ -94,7 +89,6 @@
             <button class="spoiler-hit" id="qr-reveal-hit" type="button">
               <span class="spoiler-pill">👁 Chạm để hiện mã</span>
             </button>
-            <i class="scanline"></i>
             <i class="corner tl"></i><i class="corner tr"></i><i class="corner bl"></i><i class="corner br"></i>
           </div>
           <button class="btn btn-secondary btn-sm qr-toggle" id="qr-toggle" type="button">👁 Hiện mã QR</button>
@@ -236,50 +230,62 @@
     </article>
   </div>
 
-  <!-- ================= ARCHITECTURE 3D ================= -->
-  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc dự án — mô phỏng 3D</h2>
-  <p class="section-lead reveal">Mỗi khối lập phương là một frame ảnh. Thả frame vào dây chuyền và xem M31 chẩn đoán, gọi Teacher khi cần, rồi Router đẩy frame sang đúng làn trước khi tới CVAT. Kéo để xoay, bấm vào trạm để xem chi tiết.</p>
+  <!-- ================= ARCHITECTURE ================= -->
+  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc mô hình</h2>
+  <p class="section-lead reveal">Ba góc nhìn về cùng một hệ thống: <b>chơi</b> sơ đồ luồng để thấy một frame đi qua M31 thế nào, xem <b>kiến trúc tổng thể</b> từ CVAT tới m31_core, và đọc <b>chi tiết từng mô hình</b> kèm thông số, số liệu Tune và trạng thái review.</p>
 
-  <div class="arch reveal" id="arch3d">
-    <div class="arch-canvas" id="arch-canvas"></div>
-    <div class="hud hud-top">
-      <div class="hud-title"><span class="status-dot online pulse"></span> M31 PIPELINE · LIVE</div>
-      <div class="hud-stats">
-        <div><b id="h-total">0</b><span>frame</span></div>
-        <div class="c-full"><b id="h-full">0</b><span>Full</span></div>
-        <div class="c-hy"><b id="h-hy">0</b><span>Hybrid</span></div>
-        <div class="c-man"><b id="h-man">0</b><span>Manual</span></div>
-        <div><b id="h-saved">0</b><span>ops tiết kiệm</span></div>
+  <div class="arch-tabs reveal" role="tablist" aria-label="Kiến trúc mô hình">
+    <button class="arch-tab is-active" role="tab" aria-selected="true" data-tab="flow">🎮 Sơ đồ luồng</button>
+    <button class="arch-tab" role="tab" aria-selected="false" data-tab="system">🗺 Kiến trúc tổng thể</button>
+    <button class="arch-tab" role="tab" aria-selected="false" data-tab="models">🧠 Chi tiết mô hình</button>
+  </div>
+
+  <!-- tab 1: game -->
+  <div class="arch-pane is-active reveal" data-pane="flow" role="tabpanel">
+    <div class="game" id="game">
+      <canvas id="game-canvas" aria-label="Mô phỏng luồng M31 dạng game đi cảnh"></canvas>
+      <div class="game-layer" id="game-layer"></div>
+      <div class="ghud ghud-top">
+        <div class="ghud-title">WORLD M31-R2</div>
+        <div class="ghud-stats">
+          <div><span>FRAME</span><b id="h-total">0</b></div>
+          <div class="c-full"><span>FULL</span><b id="h-full">0</b></div>
+          <div class="c-hy"><span>HYBRID</span><b id="h-hy">0</b></div>
+          <div class="c-man"><span>MANUAL</span><b id="h-man">0</b></div>
+          <div class="c-coin"><span>OPS TIẾT KIỆM</span><b id="h-saved">0</b></div>
+        </div>
       </div>
+      <aside class="hud-info" id="h-info" hidden>
+        <button class="hud-close" id="h-info-close" aria-label="Đóng">×</button>
+        <div class="hud-info-k" id="h-info-k"></div>
+        <div class="hud-info-t" id="h-info-t"></div>
+        <ul id="h-info-list"></ul>
+        <div class="hud-info-o" id="h-info-o"></div>
+      </aside>
     </div>
-    <div class="hud hud-bottom">
+    <div class="game-ctrl">
       <div class="hud-btns">
-        <button class="btn btn-primary btn-sm" data-spawn="day">☀️ Thả frame ban ngày</button>
+        <button class="btn btn-primary btn-sm" data-spawn="day">☀️ Frame ban ngày</button>
         <button class="btn btn-primary btn-sm" data-spawn="hybrid" style="background:#fdba74">🌗 Frame sót vật thể</button>
         <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ Frame đêm mưa</button>
         <button class="btn btn-secondary btn-sm" id="h-auto">⏸ Tự động</button>
-        <button class="btn btn-secondary btn-sm" id="h-reset-cam" title="Đặt lại góc nhìn">⟲</button>
       </div>
-      <div class="hud-log" id="h-log">Đang khởi động dây chuyền…</div>
-    </div>
-    <aside class="hud hud-info" id="h-info" hidden>
-      <button class="hud-close" id="h-info-close" aria-label="Đóng">×</button>
-      <div class="hud-info-k" id="h-info-k"></div>
-      <div class="hud-info-t" id="h-info-t"></div>
-      <ul id="h-info-list"></ul>
-      <div class="hud-info-o" id="h-info-o"></div>
-    </aside>
-    <div class="arch-fallback" id="arch-fallback" hidden>
-      <div class="flow">
-        <span>📥 Ảnh + Detector</span><i>➜</i><span>T1 Slice &amp; OOD</span><i>➜</i><span>T2 Chẩn đoán No-GT</span><i>➜</i><span>T3 L2D Router</span><i>➜</i><span>Full / Hybrid / Manual</span><i>➜</i><span>AutoCVAT</span>
-      </div>
+      <div class="hud-log" id="h-log">Đang mở màn…</div>
+      <div class="game-hint">Bấm vào từng khối / ống / lâu đài để xem trạm đó làm gì. Trên điện thoại: vuốt ngang để xem cả màn chơi.</div>
     </div>
   </div>
 
-  <div class="grid-3 tiers">
-    <article class="card tier reveal"><div class="tier-no">T1</div><h3>Slice &amp; OOD</h3><p>Domino (CLIP/DINOv2), ATC Unlabeled OOD, OpenCV HSV/Laplacian, pHash &amp; box &lt;15px → <code>dataset_audit.json</code></p></article>
-    <article class="card tier reveal"><div class="tier-no">T2</div><h3>Chẩn đoán No-GT</h3><p>2A Light 100% ảnh &lt;2ms: MetaDetect + TIDE + Conformal C90. 2B Teacher (~20% ca biên) RT-DETR / GDINO bắt Silent FN.</p></article>
-    <article class="card tier reveal"><div class="tier-no">T3</div><h3>L2D Router &amp; Output</h3><p><code>routing_manifest.csv</code> → AutoCVAT Widget &amp; Batch CLI (fallback &lt;300ms), báo cáo 20 chỉ số, AL Pool Top-250.</p></article>
+  <!-- tab 2: kiến trúc tổng thể -->
+  <div class="arch-pane" data-pane="system" role="tabpanel" hidden>
+    <div class="sys" id="sys"></div>
+    <div class="sys-detail card" id="sys-detail"></div>
+  </div>
+
+  <!-- tab 3: chi tiết mô hình -->
+  <div class="arch-pane" data-pane="models" role="tabpanel" hidden>
+    <div class="model-filter" id="model-filter"></div>
+    <div class="models" id="models"></div>
+    <p class="model-note">Số liệu lấy từ báo cáo T-03, T-13 và T-14 trong <code>build_phase/reports</code>. Đây là kết quả trên tập Tune/Calib, <b>chưa</b> phải kết quả Test/Pilot; T-13/T-14 đang chờ peer review.</p>
   </div>
 
   <!-- ================= PLATFORM ================= -->
@@ -317,42 +323,18 @@
     </article>
   </div>
 
-  <!-- ================= TEAM ================= -->
-  <h2 class="section-title reveal" id="team"><span class="sec-no">05</span> Thành viên Team A-005</h2>
-  <div class="team">
-    <article class="card member lead reveal">
-      <div class="avatar"><img src="/static/team/duy.jpg" alt="Ảnh Nguyễn Bá Duy" loading="lazy" onerror="this.remove()"><span>BD</span></div>
-      <h3>Nguyễn Bá Duy</h3>
-      <div class="m-role lead">👑 Leader</div>
-    </article>
-    <article class="card member reveal">
-      <div class="avatar"><img src="/static/team/nhatanh.jpg" alt="Ảnh Hoàng Nhật Anh" loading="lazy" onerror="this.remove()"><span>NA</span></div>
-      <h3>Hoàng Nhật Anh</h3>
-      <div class="m-role">Member</div>
-    </article>
-    <article class="card member reveal">
-      <div class="avatar"><img src="/static/team/hung.jpg" alt="Ảnh Phạm Mạnh Hùng" loading="lazy" onerror="this.remove()"><span>MH</span></div>
-      <h3>Phạm Mạnh Hùng</h3>
-      <div class="m-role">Member</div>
-    </article>
-    <article class="card member reveal">
-      <div class="avatar"><img src="/static/team/kien.jpg" alt="Ảnh Đỗ Huy Kiên" loading="lazy" onerror="this.remove()"><span>HK</span></div>
-      <h3>Đỗ Huy Kiên</h3>
-      <div class="m-role">Member</div>
-    </article>
-    <article class="card member reveal">
-      <div class="avatar"><img src="/static/team/cuong.jpg" alt="Ảnh Nguyễn Đức Cường" loading="lazy" onerror="this.remove()"><span>ĐC</span></div>
-      <h3>Nguyễn Đức Cường</h3>
-      <div class="m-role">Member</div>
-    </article>
-  </div>
-
   <!-- ================= INSTALL ================= -->
-  <h2 class="section-title reveal" id="install"><span class="sec-no">06</span> Cài đặt trong 3 bước</h2>
+  <h2 class="section-title reveal" id="install"><span class="sec-no">05</span> Cài đặt trong 3 bước</h2>
   <div class="steps">
     <div class="card step reveal"><h3>Chuẩn bị Python</h3><p>Cài Python 3.10+ và tick <b>Add Python to PATH</b>. Clone kho mã nguồn từ mã QR phía trên.</p></div>
     <div class="card step reveal"><h3>Cài đặt 1-click</h3><p>Chạy <code>Install_AutoCVAT.bat</code> để tạo môi trường, tải model và khởi động AI Server.</p></div>
     <div class="card step reveal"><h3>Nạp Extension</h3><p>Mở <code>chrome://extensions</code>, bật Developer mode, <b>Load unpacked</b> thư mục <code>AutoCVAT_Extension</code>.</p></div>
+  </div>
+
+  <!-- ================= TEAM ================= -->
+  <h2 class="section-title reveal" id="team"><span class="sec-no">06</span> Thành viên Team A-005</h2>
+  <p class="section-lead reveal">Rê chuột (hoặc chạm) vào từng thẻ để xem vai trò và đầu việc trong M31.</p>
+  <div class="team">{{TEAM}}
   </div>
 
   <footer class="footer-bar">
@@ -361,7 +343,7 @@
   </footer>
 </main>
 
-<script src="/static/landing.js?v=6"></script>
-<script type="module" src="/static/arch3d.js?v=6"></script>
+<script src="/static/landing.js?v=7"></script>
+<script src="/static/arch.js?v=3"></script>
 </body>
 </html>

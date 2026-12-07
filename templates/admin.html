@@ -64,6 +64,20 @@
   .keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13.5px; font-weight: 800; background: #fff; }
   .keys li.me { background: var(--yellow-soft); }
   .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  .tm-list { display: grid; gap: 12px; margin-bottom: 12px; }
+  .tm { display: grid; grid-template-columns: 112px 1fr; gap: 12px; padding: 12px; border: 2px solid var(--ink); border-radius: 4px; background: #fffdf5; }
+  .tm.is-lead { background: #fef3c7; }
+  .tm-photo { display: grid; gap: 6px; align-content: start; }
+  .tm-photo .ph { width: 112px; height: 112px; border: 2px solid var(--ink); border-radius: 4px; background: var(--yellow) center/cover no-repeat; display: grid; place-items: center; font-weight: 800; font-size: 26px; }
+  .tm-photo label, .tm-photo button { font-size: 11px; padding: 4px 6px; text-align: center; }
+  .tm-photo input[type=file] { display: none; }
+  .tm-fields { display: grid; grid-template-columns: 1fr 1fr 130px; gap: 8px; }
+  .tm-fields .full { grid-column: 1 / -1; }
+  .tm-fields textarea { min-height: 58px; resize: vertical; font: inherit; font-size: 13px; }
+  .tm-fields small { display: block; font-size: 11px; color: var(--muted-2); font-weight: 800; margin-bottom: 2px; }
+  .tm-tools { grid-column: 1 / -1; display: flex; gap: 6px; justify-content: flex-end; }
+  .tm-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+  @media (max-width: 760px) { .tm { grid-template-columns: 1fr; } .tm-fields { grid-template-columns: 1fr; } .tm-photo { grid-template-columns: 112px 1fr; align-items: start; } }
   @media (max-width: 760px) { .sched-form, .key-form { grid-template-columns: 1fr; } .admin-grid { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
 </style>
 </head>
@@ -210,6 +224,15 @@
             <input class="input" id="key-new" type="password" placeholder="Key mới (≥ 6 ký tự)" autocomplete="new-password">
             <button class="btn btn-primary" type="submit">Thêm key</button>
           </form>
+        </div>
+
+        <div class="card" id="team-card">
+          <div class="card-title">👥 Thành viên trên landing page <small>Rê chuột vào thẻ thành viên sẽ hiện các thông tin này</small></div>
+          <div class="tm-list" id="tm-list"><div style="color:var(--muted-2)">Đang tải…</div></div>
+          <div class="tm-actions">
+            <button class="btn btn-secondary btn-sm" id="tm-add" type="button">＋ Thêm thành viên</button>
+            <button class="btn btn-primary" id="tm-save" type="button">💾 Lưu thông tin</button>
+          </div>
         </div>
 
         <div class="card">
@@ -405,6 +428,101 @@
     try { await api('/api/admin/key-add', { label, key: k }); $('key-label').value = ''; $('key-new').value = ''; await refresh(); toast('Đã thêm key cho ' + label); }
     catch (err) { toast('Lỗi: ' + err.message); }
   });
+
+  /* ---------- thành viên ---------- */
+  let team = [], teamDirty = false;
+  const initials = n => { const p = n.trim().split(/\s+/); return ((p.length > 1 ? p[p.length - 2][0] : '') + (p[p.length - 1] || '?')[0]).toUpperCase(); };
+  function renderTeam() {
+    $('tm-list').innerHTML = team.map((m, i) => `
+      <div class="tm ${m.role === 'leader' ? 'is-lead' : ''}" data-i="${i}">
+        <div class="tm-photo">
+          <div class="ph" style="${m.photo ? `background-image:url('${esc(m.photo)}')` : ''}">${m.photo ? '' : esc(initials(m.name || '?'))}</div>
+          <div style="display:grid;gap:6px">
+            <label class="btn btn-secondary btn-sm">📷 Đổi ảnh<input type="file" accept="image/*" data-photo="${i}"></label>
+            <button class="btn btn-secondary btn-sm" type="button" data-photo-reset="${i}">↺ Ảnh gốc</button>
+          </div>
+        </div>
+        <div class="tm-fields">
+          <label><small>Họ tên</small><input class="input" data-f="name" value="${esc(m.name || '')}" maxlength="60"></label>
+          <label><small>Vị trí / chuyên môn</small><input class="input" data-f="position" value="${esc(m.position || '')}" maxlength="80"></label>
+          <label><small>Chức danh</small><select class="input" data-f="role"><option value="member">Member</option><option value="leader" ${m.role === 'leader' ? 'selected' : ''}>Leader</option></select></label>
+          <label class="full"><small>Giới thiệu ngắn</small><textarea class="input" data-f="bio" maxlength="400">${esc(m.bio || '')}</textarea></label>
+          <label class="full"><small>Đầu việc (mỗi dòng một ý, tối đa 8)</small><textarea class="input" data-f="tasks">${esc((m.tasks || []).join('\n'))}</textarea></label>
+          <div class="tm-tools">
+            <button class="btn btn-secondary btn-sm" type="button" data-move="${i},-1" ${i === 0 ? 'disabled' : ''}>↑</button>
+            <button class="btn btn-secondary btn-sm" type="button" data-move="${i},1" ${i === team.length - 1 ? 'disabled' : ''}>↓</button>
+            <button class="btn btn-danger btn-sm" type="button" data-remove="${i}">Xoá</button>
+          </div>
+        </div>
+      </div>`).join('');
+  }
+  function readForm() {
+    document.querySelectorAll('#tm-list .tm').forEach(el => {
+      const m = team[+el.dataset.i];
+      el.querySelectorAll('[data-f]').forEach(f => {
+        m[f.dataset.f] = f.dataset.f === 'tasks' ? f.value.split('\n').map(s => s.trim()).filter(Boolean) : f.value;
+      });
+    });
+  }
+  async function loadTeam() {
+    try { const r = await fetch('/api/team', { cache: 'no-store' }); team = (await r.json()).members; teamDirty = false; renderTeam(); } catch { }
+  }
+  async function saveTeam(silent) {
+    readForm();
+    const d = await api('/api/admin/team-save', { members: team.map(({ photo, ...m }) => m) });
+    team = d.members; teamDirty = false; renderTeam();
+    if (!silent) toast('Đã lưu thông tin thành viên');
+  }
+  $('tm-list').addEventListener('input', () => { teamDirty = true; });
+  $('tm-list').addEventListener('change', (e) => {
+    if (e.target.dataset.f === 'role') { readForm(); renderTeam(); teamDirty = true; }
+  });
+  $('tm-list').addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.move) {
+      readForm(); const [i, d] = b.dataset.move.split(',').map(Number);
+      [team[i], team[i + d]] = [team[i + d], team[i]]; teamDirty = true; renderTeam();
+    } else if (b.dataset.remove) {
+      readForm(); const m = team[+b.dataset.remove];
+      if (!confirm(`Xoá ${m.name || 'thành viên này'} khỏi landing page? (Chỉ có hiệu lực khi bấm Lưu)`)) return;
+      team.splice(+b.dataset.remove, 1); teamDirty = true; renderTeam();
+    } else if (b.dataset.photoReset) {
+      const m = team[+b.dataset.photoReset];
+      try { readForm(); if (teamDirty) await saveTeam(true); const d = await api('/api/admin/team-photo-reset', { id: m.id }); team = d.members; renderTeam(); toast('Đã dùng lại ảnh gốc'); }
+      catch (err) { toast('Lỗi: ' + err.message); }
+    }
+  });
+  // Nén ảnh ở trình duyệt: cắt vuông giữa ảnh, 480px, JPEG
+  function squareJpeg(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), url = URL.createObjectURL(file);
+      img.onload = () => {
+        const s = Math.min(img.naturalWidth, img.naturalHeight), N = Math.min(480, s);
+        const c = document.createElement('canvas'); c.width = c.height = N;
+        c.getContext('2d').drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2.4 > 0 ? (img.naturalHeight - s) / 2.4 : 0, s, s, 0, 0, N, N);
+        URL.revokeObjectURL(url);
+        let q = .86, out = c.toDataURL('image/jpeg', q);
+        while (out.length > 400000 && q > .4) { q -= .12; out = c.toDataURL('image/jpeg', q); }
+        res(out);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('Không đọc được ảnh')); };
+      img.src = url;
+    });
+  }
+  $('tm-list').addEventListener('change', async (e) => {
+    const inp = e.target; if (inp.dataset.photo === undefined || !inp.files[0]) return;
+    try {
+      readForm(); if (teamDirty || !team[+inp.dataset.photo].id) await saveTeam(true);
+      const m = team[+inp.dataset.photo];
+      toast('Đang tải ảnh…');
+      const d = await api('/api/admin/team-photo', { id: m.id, data: await squareJpeg(inp.files[0]) });
+      team = d.members; renderTeam(); toast('Đã cập nhật ảnh của ' + m.name);
+    } catch (err) { toast('Lỗi: ' + err.message); }
+  });
+  $('tm-add').onclick = () => { readForm(); team.push({ id: '', name: 'Thành viên mới', role: 'member', position: '', bio: '', tasks: [], photo: '' }); teamDirty = true; renderTeam(); };
+  $('tm-save').onclick = async () => { try { await saveTeam(); } catch (err) { toast('Lỗi: ' + err.message); } };
+  window.addEventListener('beforeunload', (e) => { if (teamDirty) { e.preventDefault(); e.returnValue = ''; } });
+  loadTeam();
 
   api('/api/admin/state').then(s => { paint(s); showPanel(true); }).catch(() => {});
   setInterval(() => { if (!$('panel').hidden) refresh(); }, 3000);

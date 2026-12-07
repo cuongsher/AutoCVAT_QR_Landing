@@ -13,8 +13,10 @@ Luu trang thai:
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import html
+import re
 import io
 import json
 import mimetypes
@@ -42,6 +44,37 @@ COOKIE_NAME = "acq_id"
 MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
 ROTATE_GRACE = 10  # giay ma cu con dung duoc sau khi tu dong doi
+TEAM_KEY = "autocvat_qr:team"
+PHOTO_KEY = "autocvat_qr:photo:"
+MAX_PHOTO = 450_000  # byte cua data URL anh (anh da nen o trinh duyet)
+
+DEFAULT_TEAM = [
+    {"id": "duy", "name": "Nguyễn Bá Duy", "role": "leader",
+     "position": "Leader · Điều phối & tích hợp",
+     "bio": "Điều phối M31, chốt baseline AutoCVAT và nối adapter → m31_core → widget → CVAT.",
+     "tasks": ["T-01 Baseline AutoCVAT, schema", "T-05 Sửa evaluator, detector adapter",
+               "T-10 MVP + CVAT round-trip", "T-15 Tích hợp R2", "T-21 / T-25 Đóng gói & phát hành"]},
+    {"id": "nhatanh", "name": "Hoàng Nhật Anh", "role": "member",
+     "position": "ML · Estimator & Conformal",
+     "bio": "Phụ trách ML: baseline B0/B1, estimator CPU, split conformal và QC Pilot độc lập.",
+     "tasks": ["T-09 Baseline B0/B1 + router", "T-13 Estimator CPU (linear_cpu)",
+               "T-14 Conformal q = 8.32", "T-20 QC & phân tích Pilot", "T-24 Kiểm thử lõi"]},
+    {"id": "hung", "name": "Phạm Mạnh Hùng", "role": "member",
+     "position": "Data · Targets & đánh giá",
+     "bio": "Dữ liệu BDD100K, split theo scene, matcher edit-units và đánh giá Test độc lập.",
+     "tasks": ["T-02 Dữ liệu & split", "T-04 Matcher edit-units", "T-11 Nghiệm thu MVP",
+               "T-16 Đánh giá Test", "T-17 Thiết kế Pilot"]},
+    {"id": "kien", "name": "Đỗ Huy Kiên", "role": "member",
+     "position": "Detector · Benchmark & hiệu năng",
+     "bio": "Benchmark detector, khóa checkpoint YOLO26s BDD10 và đo hiệu năng CPU.",
+     "tasks": ["T-03 Benchmark & khóa detector", "T-07 Profiler CPU", "T-18 Pilot Kiên",
+               "T-23 Đo hiệu năng bản đóng băng"]},
+    {"id": "cuong", "name": "Nguyễn Đức Cường", "role": "member",
+     "position": "Widget · Demo & tài liệu",
+     "bio": "Bảng M31 trên widget AutoCVAT, mẫu demo, hướng dẫn vận hành và bàn giao.",
+     "tasks": ["T-06 Bảng M31 trên widget", "T-08 Mẫu demo & M1", "T-19 Pilot Cường",
+               "T-22 Hướng dẫn vận hành"]},
+]
 
 
 def _default_state() -> dict:
@@ -90,7 +123,29 @@ class FileStore:
             folder = Path(tempfile.gettempdir()) / "autocvat_qr"
             folder.mkdir(exist_ok=True)
             self.name = "tmp"
+        self.folder = folder
         self.path = folder / "state.json"
+
+    def _kpath(self, key: str) -> Path:
+        return self.folder / (re.sub(r"[^a-zA-Z0-9_-]", "_", key) + ".json")
+
+    def get(self, key: str):
+        try:
+            return json.loads(self._kpath(key).read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return None
+
+    def put(self, key: str, value) -> None:
+        p = self._kpath(key)
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, p)
+
+    def delete(self, key: str) -> None:
+        try:
+            self._kpath(key).unlink()
+        except OSError:
+            pass
 
     def load(self) -> dict:
         try:
@@ -132,6 +187,16 @@ class RedisStore:
 
     def save(self, st: dict) -> None:
         self._cmd("SET", REDIS_KEY, json.dumps(st, ensure_ascii=False))
+
+    def get(self, key: str):
+        raw = self._cmd("GET", key)
+        return None if raw is None else json.loads(raw)
+
+    def put(self, key: str, value) -> None:
+        self._cmd("SET", key, json.dumps(value, ensure_ascii=False))
+
+    def delete(self, key: str) -> None:
+        self._cmd("DEL", key)
 
 
 def make_store():
@@ -206,6 +271,58 @@ def check_admin(st: dict, key: str) -> str | None:
     return None
 
 
+def load_team() -> list[dict]:
+    team = STORE.get(TEAM_KEY)
+    if not isinstance(team, list) or not team:
+        team = [dict(m, photo_ver=None) for m in DEFAULT_TEAM]
+    return team
+
+
+def photo_url(m: dict) -> str:
+    if m.get("photo_ver"):
+        return f"/team-photo/{m['id']}?v={m['photo_ver']}"
+    if (STATIC / "team" / f"{m['id']}.jpg").is_file():
+        return f"/static/team/{m['id']}.jpg"
+    return ""
+
+
+def public_team(team: list[dict]) -> list[dict]:
+    return [{k: m.get(k) for k in ("id", "name", "role", "position", "bio", "tasks")} | {"photo": photo_url(m)}
+            for m in team]
+
+
+def _clean_text(v, n: int) -> str:
+    return str(v or "").strip()[:n]
+
+
+def initials(name: str) -> str:
+    parts = name.split()
+    return ((parts[-2][0] if len(parts) > 1 else "") + (parts[-1][0] if parts else "?")).upper()
+
+
+def team_html(team: list[dict]) -> str:
+    e = html.escape
+    out = []
+    for m in public_team(team):
+        lead = m["role"] == "leader"
+        img = (f'<img src="{e(m["photo"])}" alt="Ảnh {e(m["name"])}" loading="lazy" onerror="this.remove()">'
+               if m["photo"] else "")
+        tasks = "".join(f"<li>{e(x)}</li>" for x in (m["tasks"] or []))
+        out.append(f"""
+    <article class="card member{' is-lead' if lead else ''} reveal" tabindex="0">
+      <div class="avatar">{img}<span>{e(initials(m['name']))}</span></div>
+      <h3>{e(m['name'])}</h3>
+      <div class="m-role{' lead' if lead else ''}">{'👑 Leader' if lead else 'Member'}</div>
+      <div class="m-info" aria-label="Thông tin {e(m['name'])}">
+        <div class="m-info-name">{e(m['name'])}</div>
+        <div class="m-info-pos">{e(m['position'] or '')}</div>
+        <p>{e(m['bio'] or '')}</p>
+        {f'<ul>{tasks}</ul>' if tasks else ''}
+      </div>
+    </article>""")
+    return "".join(out)
+
+
 def render(name: str, **ctx) -> bytes:
     text = (TEMPLATES / name).read_text(encoding="utf-8")
     for k, v in ctx.items():
@@ -242,7 +359,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _read_json(self) -> dict:
         n = int(self.headers.get("Content-Length") or 0)
-        if n <= 0 or n > 10_000:
+        if n <= 0 or n > 700_000:
             return {}
         try:
             data = json.loads(self.rfile.read(n))
@@ -271,7 +388,17 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         path = urlparse(self.path).path
         if path in ("/", "/index.html"):
-            return self._html(render("index.html", TARGET=html.escape(TARGET_URL)))
+            try:
+                team = load_team()
+            except Exception:  # Redis loi -> van hien trang voi du lieu mac dinh
+                team = [dict(m, photo_ver=None) for m in DEFAULT_TEAM]
+            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), TEAM=team_html(team)))
+        if path == "/api/team":
+            with _lock:
+                team = load_team()
+            return self._json({"members": public_team(team)})
+        if path.startswith("/team-photo/"):
+            return self.team_photo(path[len("/team-photo/"):])
         if path == "/admin":
             return self._html(render("admin.html"))
         if path == "/qr.svg":
@@ -366,6 +493,8 @@ class Handler(BaseHTTPRequestHandler):
                 if any(k["hash"] == h for k in st["admin_keys"]):
                     return self._json({"error": "Key này đã tồn tại"}, 409)
                 st["admin_keys"].append({"id": secrets.token_hex(4), "label": label, "hash": h})
+            elif action in ("team-save", "team-photo", "team-photo-reset"):
+                return self.team_admin(action, body)
             elif action == "key-delete":
                 kid = body.get("id")
                 if len(st["admin_keys"]) <= 1:
@@ -387,6 +516,77 @@ class Handler(BaseHTTPRequestHandler):
                 xmldecl=False, svgns=True, omitsize=True)
         headers = {"Content-Disposition": 'attachment; filename="m31_autocvat_qr.svg"'} if dl else None
         self._send(200, buf.getvalue(), "image/svg+xml", headers)
+
+    def team_photo(self, mid: str):
+        if not re.fullmatch(r"[a-z0-9_-]{1,32}", mid):
+            return self._send(404, b"not found", "text/plain")
+        with _lock:
+            data = STORE.get(PHOTO_KEY + mid)
+        m = re.match(r"data:(image/(?:jpeg|png|webp));base64,(.+)$", data or "", re.S)
+        if not m:
+            return self._send(404, b"not found", "text/plain")
+        body = base64.b64decode(m.group(2))
+        self.send_response(200)
+        self.send_header("Content-Type", m.group(1))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "public, max-age=31536000, immutable")  # URL co ?v=
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def team_admin(self, action: str, body: dict):
+        """Goi trong _lock. Luu thong tin thanh vien (key rieng, tach khoi state QR)."""
+        team = load_team()
+        by_id = {m["id"]: m for m in team}
+        if action == "team-save":
+            items = body.get("members")
+            if not isinstance(items, list) or not 1 <= len(items) <= 12:
+                return self._json({"error": "Danh sách thành viên không hợp lệ (1–12 người)"}, 400)
+            new = []
+            for it in items:
+                if not isinstance(it, dict):
+                    continue
+                name = _clean_text(it.get("name"), 60)
+                if not name:
+                    return self._json({"error": "Thành viên nào cũng cần có tên"}, 400)
+                mid = _clean_text(it.get("id"), 32).lower()
+                if not re.fullmatch(r"[a-z0-9_-]{1,32}", mid or ""):
+                    mid = "m" + secrets.token_hex(3)
+                tasks = it.get("tasks") or []
+                if isinstance(tasks, str):
+                    tasks = tasks.splitlines()
+                new.append({
+                    "id": mid, "name": name,
+                    "role": "leader" if it.get("role") == "leader" else "member",
+                    "position": _clean_text(it.get("position"), 80),
+                    "bio": _clean_text(it.get("bio"), 400),
+                    "tasks": [_clean_text(x, 80) for x in tasks if str(x).strip()][:8],
+                    "photo_ver": (by_id.get(mid) or {}).get("photo_ver"),
+                })
+            if len({m["id"] for m in new}) != len(new):
+                return self._json({"error": "Trùng mã thành viên"}, 400)
+            for gone in set(by_id) - {m["id"] for m in new}:
+                if by_id[gone].get("photo_ver"):
+                    STORE.delete(PHOTO_KEY + gone)
+            STORE.put(TEAM_KEY, new)
+            return self._json({"ok": True, "members": public_team(new)})
+
+        mid = str(body.get("id") or "")
+        if mid not in by_id:
+            return self._json({"error": "Không tìm thấy thành viên (hãy lưu danh sách trước)"}, 404)
+        if action == "team-photo":
+            data = str(body.get("data") or "")
+            if not re.match(r"data:image/(jpeg|png|webp);base64,", data):
+                return self._json({"error": "Ảnh phải là JPEG/PNG/WebP"}, 400)
+            if len(data) > MAX_PHOTO:
+                return self._json({"error": "Ảnh quá lớn"}, 413)
+            STORE.put(PHOTO_KEY + mid, data)
+            by_id[mid]["photo_ver"] = secrets.token_hex(4)
+        else:  # team-photo-reset
+            STORE.delete(PHOTO_KEY + mid)
+            by_id[mid]["photo_ver"] = None
+        STORE.put(TEAM_KEY, team)
+        return self._json({"ok": True, "members": public_team(team)})
 
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
