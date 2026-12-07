@@ -93,17 +93,20 @@
      (1) GAME ĐI CẢNH
      ================================================================= */
   const W = 1080, H = 340, G = 292; // thế giới logic (px), G = mặt đất
-  const PIPES = [
-    { id: 'full', x: 742, h: 34, c1: '#22c55e', c2: '#15803d' },
-    { id: 'hybrid', x: 812, h: 48, c1: '#fb923c', c2: '#c2410c' },
-    { id: 'manual', x: 882, h: 62, c1: '#f87171', c2: '#b91c1c' },
-  ];
+  // 3 lối = 3 tầng: Manual đi mặt đất, Hybrid lên tầng giữa, Full lên tầng cao nhất
+  const LANES = {
+    full: { y: G - 112, x0: 830, c1: '#22c55e', c2: '#15803d' },
+    hybrid: { y: G - 56, x0: 760, c1: '#fb923c', c2: '#c2410c' },
+    manual: { y: G, x0: 672, c1: '#ef4444', c2: '#b91c1c' },
+  };
+  const STEPS = [{ x: 698, top: G - 44 }, { x: 730, top: G - 56 }, { x: 790, top: G - 102 }]; // gạch bậc thang
+  const LANE_END = 1002;
   const BLOCKS = [
     { id: 'detector', x: 170, y: 228, txt: 'AI' },
     { id: 'estimator', x: 420, y: 228, txt: 'B̂' },
     { id: 'conformal', x: 540, y: 228, txt: 'q' },
   ];
-  const GATE_X = 292, ROUTER_X = 650, IN_X = 52, EXIT_X = 960, CASTLE_X = 1030;
+  const GATE_X = 292, ROUTER_X = 650, IN_X = 52, CASTLE_X = 1040;
 
   let game = null;
   const canvas = $('game-canvas');
@@ -116,7 +119,7 @@
     const bump = {}; // id khối -> thời gian nảy
     let auto = true, autoT = 0, seq = 0, t0 = performance.now(), last = t0, visible = false;
     const counts = { total: 0, full: 0, hybrid: 0, manual: 0, saved: 0 };
-    let flagColor = '#fbbf24', flagUp = 0;
+    const flagUp = { full: 0, hybrid: 0, manual: 0 };
     const clouds = [{ x: 120, y: 58, s: 1.2 }, { x: 420, y: 40, s: 0.9 }, { x: 700, y: 70, s: 1.1 }, { x: 980, y: 46, s: 1 }];
 
     // ---- nhãn HTML (hỗ trợ tiếng Việt, sắc nét trên điện thoại) ----
@@ -127,10 +130,10 @@
       { id: 'estimator', x: 420, y: 194, html: '③ Estimator T-13<small>P(TP) · B̂ · N̂</small>' },
       { id: 'conformal', x: 540, y: 194, html: '④ Conformal<small>q = ' + Q + '</small>' },
       { id: 'router', x: ROUTER_X, y: G - 70, html: '⑤ Router<small>3 lối + QC</small>', cls: 'dark' },
-      { id: 'full', x: 742, y: G - 34 - 6, html: 'FULL', cls: 'full' },
-      { id: 'hybrid', x: 812, y: G - 48 - 6, html: 'HYBRID', cls: 'hy' },
-      { id: 'manual', x: 882, y: G - 62 - 6, html: 'MANUAL', cls: 'man' },
-      { id: 'cvat', x: CASTLE_X, y: G - 92, html: '🏰 CVAT<small>widget · XML · log</small>' },
+      { id: 'full', x: 905, y: G - 118, html: '▲ FULL<small>giữ toàn bộ</small>', cls: 'full' },
+      { id: 'hybrid', x: 880, y: G - 62, html: '◆ HYBRID<small>giữ một phần</small>', cls: 'hy' },
+      { id: 'manual', x: 760, y: G - 4, html: '▼ MANUAL<small>vẽ lại</small>', cls: 'man' },
+      { id: 'cvat', x: CASTLE_X, y: G - 160, html: '🏰 CVAT<small>widget · XML · log</small>' },
     ];
     const labelEls = LABELS.map((L) => {
       const el = document.createElement('div');
@@ -152,7 +155,7 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.imageSmoothingEnabled = false;
       clampCam();
-      render(now());
+      if (mode3d && three) { three.resize(cssW, cssH); three.render(now(), 0); } else render(now());
     }
     const maxCam = () => Math.max(0, W - viewW);
     function clampCam() { camX = Math.max(0, Math.min(maxCam(), camX)); }
@@ -185,15 +188,38 @@
       for (const [a, b, w, h] of p) R(x + a * s + 1.5, y + b * s + 1.5, w * s - 3, h * s - 3, '#fff');
     }
     function drawGround() {
-      const T = 16;
-      for (let x = Math.floor(camX / T) * T - T; x < camX + viewW + T; x += T) {
-        for (let y = G; y < H; y += T) {
-          R(x, y, T, T, '#c2410c');
-          R(x, y, T, 1.2, '#fdba74'); R(x, y, 1.2, T, '#fdba74');
-          R(x, y + T / 2, T, 1, '#7c2d12'); R(x + ((y / T) % 2 ? T / 2 : 0), y, 1, T / 2, '#7c2d12');
-        }
+      // gạch to, vạch mảnh và nhạt để dễ nhìn
+      R(camX - 20, G, viewW + 40, H - G, '#d9692a');
+      R(camX - 20, G, viewW + 40, 5, '#f59e5b');
+      for (let row = 0, y = G + 16; y < H; y += 16, row++) {
+        R(camX - 20, y, viewW + 40, 1, '#b4531c');
+        for (let x = Math.floor(camX / 64) * 64 - 64 + (row % 2 ? 32 : 0); x < camX + viewW + 64; x += 64) R(x, y - 16, 1, 16, '#b4531c');
       }
-      R(camX - 10, G - 1, viewW + 20, 1.5, '#000');
+      R(camX - 20, G - 1, viewW + 40, 1.5, '#000');
+      // đường dẫn trên mặt đất giữa các trạm
+      for (const ax of [112, 232, 358, 482, 598]) arrow(ax, G + 8, '#fff7ed');
+      // làn Manual: dải đỏ trên mặt đất
+      R(LANES.manual.x0, G, LANE_END - LANES.manual.x0, 3, LANES.manual.c1);
+      for (let ax = 720; ax < LANE_END; ax += 70) arrow(ax, G + 9, '#fecaca');
+    }
+    function arrow(x, y, c) { R(x - 4, y - 3, 3, 6, c); R(x - 1, y - 2, 3, 4, c); R(x + 2, y - 1, 2, 2, c); }
+    function brickBlock(x, top, w, h, face, edge) {
+      R(x, top, w, h, '#000');
+      R(x + 1.5, top + 1.5, w - 3, h - 3, face);
+      if (edge) R(x + 1.5, top + 1.5, w - 3, 3, edge);
+      R(x + 1.5, top + h / 2, w - 3, 1, '#00000033');
+    }
+    function lanes(t) {
+      // bậc thang gạch dẫn lên tầng Hybrid / Full
+      STEPS.forEach((s, i) => brickBlock(s.x - 8, s.top, 16, 16, '#e07b39', i < 2 ? '#fdba74' : '#86efac'));
+      for (const id of ['hybrid', 'full']) {
+        const L = LANES[id], w = LANE_END - L.x0;
+        R(L.x0, L.y, w, 16, '#000');
+        R(L.x0 + 1.5, L.y + 1.5, w - 3, 13, '#e07b39');
+        for (let x = L.x0 + 32; x < LANE_END; x += 32) R(x, L.y + 1.5, 1, 13, '#b4531c');
+        R(L.x0 + 1.5, L.y + 1.5, w - 3, 3.5, L.c1);
+        for (let ax = L.x0 + 40; ax < LANE_END - 10; ax += 60) arrow(ax, L.y + 10, '#fff7ed');
+      }
     }
     function bush(x) {
       ctx.fillStyle = '#22c55e'; ctx.strokeStyle = '#000'; ctx.lineWidth = Math.max(1.5, scale * 1.2);
@@ -242,17 +268,21 @@
       });
     }
     function castle(t) {
-      const x = CASTLE_X - 30, w = 60;
-      R(x, G - 56, w, 56, '#000'); R(x + 1.5, G - 54.5, w - 3, 54.5, '#d97706');
-      for (let i = 0; i < 5; i++) { R(x + i * 13, G - 64, 9, 10, '#000'); R(x + i * 13 + 1.5, G - 62.5, 6, 8, '#d97706'); }
-      for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) R(x + 3 + c * 15 + (r % 2) * 7, G - 50 + r * 12, 12, 1, '#92400e');
-      R(CASTLE_X - 8, G - 22, 16, 22, '#000');
-      R(CASTLE_X - 6, G - 20, 12, 20, '#1c1917');
-      // cột cờ
-      const px = CASTLE_X + 40;
-      R(px, G - 110, 2.5, 110, '#000'); R(px - 2, G - 114, 6.5, 6.5, '#facc15');
-      const fy = G - 26 - flagUp * 76;
-      R(px - 22, fy, 22, 14, '#000'); R(px - 20.5, fy + 1.5, 19, 11, flagColor);
+      const x = CASTLE_X - 34, w = 72, top = G - 150;
+      R(x, top, w, G - top, '#000'); R(x + 1.5, top + 1.5, w - 3, G - top - 1.5, '#d97706');
+      for (let i = 0; i < 6; i++) { R(x + i * 13, top - 9, 9, 10, '#000'); R(x + i * 13 + 1.5, top - 7.5, 6, 8, '#d97706'); }
+      for (let y = top + 16; y < G; y += 16) R(x + 1.5, y, w - 3, 1, '#b45309');
+      for (const id of ['full', 'hybrid', 'manual']) {
+        const L = LANES[id];
+        R(x - 2, L.y - 24, 18, 24, '#000'); R(x, L.y - 22, 14, 22, '#1c1917'); R(x, L.y - 22, 14, 3, L.c1);
+      }
+      // 3 cột cờ trên nóc, mỗi lối một cờ
+      ['full', 'hybrid', 'manual'].forEach((id, i) => {
+        const px = x + 16 + i * 20, py = top - 9;
+        R(px, py - 46, 2, 46, '#000');
+        const fy = py - 12 - flagUp[id] * 32;
+        R(px - 14, fy, 14, 10, '#000'); R(px - 12.5, fy + 1.5, 11, 7, LANES[id].c1);
+      });
     }
     function drawBot(c, t) {
       const s = c.s, x = c.x, y = c.y; // y = đáy nhân vật
@@ -295,17 +325,17 @@
     function pop(x, y, text, bg) {
       const el = document.createElement('div');
       el.className = 'g-pop'; el.textContent = text; if (bg) el.style.background = bg;
-      el.style.left = sx(x) + 'px'; el.style.top = sy(y) + 'px';
       el._wx = x; el._wy = y;
+      const [pl, pt] = scr(x, y); el.style.left = pl + 'px'; el.style.top = pt + 'px';
       layer.appendChild(el); setTimeout(() => el.remove(), 1600);
     }
     function log(html) { $('h-log').innerHTML = html; }
     function bumpStat(id, v) { const b = $(id); b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
 
-    function spawn(key) {
+    function spawn(key, focus) {
+      if (mode3d && three) { three.spawn(key, focus); return; }
       const s = SCEN[key]; const c = { id: ++seq, key, s, x: IN_X, y: G - 40, dir: 1, q: [], sink: 1, clipY: G - 40 };
       const upper = +(s.bhat + Q).toFixed(1), lower = Math.max(0, s.bhat - Q).toFixed(1);
-      const target = PIPES.find((p) => p.id === s.route);
       const Q_ = c.q;
       Q_.push({ type: 'rise', dur: 0.5 });
       Q_.push({ type: 'jump', to: IN_X + 30, y1: G, h: 18, dur: 0.45 });
@@ -329,25 +359,23 @@
         const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
         log(`<b>#${c.id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
       } });
-      // nhảy qua các ống phía trước rồi chui vào ống đích
-      let x = ROUTER_X - 14;
-      for (const p of PIPES) {
-        if (p === target) {
-          Q_.push({ type: 'walk', to: p.x - 30 });
-          Q_.push({ type: 'jump', to: p.x, y1: G - p.h, h: 26, dur: 0.55 });
-          Q_.push({ type: 'wait', dur: 0.25 });
-          Q_.push({ type: 'sinkIn', dur: 0.55, clip: G - p.h });
-          break;
+      // tách luồng bằng bậc thang gạch
+      if (s.route === 'manual') {
+        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ▼ Đi làn MANUAL dưới đất: xóa trắng pre-label, vẽ mới.`) });
+        Q_.push({ type: 'walk', to: LANE_END + 8 });
+      } else {
+        Q_.push({ type: 'walk', to: 672 });
+        Q_.push({ type: 'jump', to: STEPS[0].x, y1: STEPS[0].top, h: 22, dur: 0.5 });
+        Q_.push({ type: 'jump', to: STEPS[1].x, y1: STEPS[1].top, h: 16, dur: 0.42 });
+        if (s.route === 'hybrid') {
+          Q_.push({ type: 'jump', to: 774, y1: LANES.hybrid.y, h: 14, dur: 0.45 });
+        } else {
+          Q_.push({ type: 'jump', to: STEPS[2].x, y1: STEPS[2].top, h: 22, dur: 0.55 });
+          Q_.push({ type: 'jump', to: 848, y1: LANES.full.y, h: 16, dur: 0.48 });
         }
-        Q_.push({ type: 'walk', to: p.x - 30 });
-        Q_.push({ type: 'jump', to: p.x + 30, y1: G, h: p.h + 30, dur: 0.75 });
-        x = p.x + 30;
+        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ${s.route === 'full' ? '▲ Leo lên tầng FULL: giữ toàn bộ pre-label' : '◆ Lên tầng HYBRID: giữ box tốt, đánh dấu box cần review'}.`) });
+        Q_.push({ type: 'walk', to: LANE_END + 8 });
       }
-      Q_.push({ type: 'hideFor', dur: 0.45 });
-      Q_.push({ type: 'teleport', x: EXIT_X, clip: G - 28 });
-      Q_.push({ type: 'rise', dur: 0.45 });
-      Q_.push({ type: 'jump', to: EXIT_X + 26, y1: G, h: 14, dur: 0.4 });
-      Q_.push({ type: 'walk', to: CASTLE_X });
       Q_.push({ type: 'enter', fn: () => finish(c) });
       chars.push(c);
       counts.total++; bumpStat('h-total', counts.total);
@@ -359,11 +387,15 @@
       counts[s.route]++; counts.saved += Math.abs(s.man - s.ai);
       bumpStat({ full: 'h-full', hybrid: 'h-hy', manual: 'h-man' }[s.route], counts[s.route]);
       bumpStat('h-saved', counts.saved);
-      flagColor = { full: '#22c55e', hybrid: '#fb923c', manual: '#ef4444' }[s.route]; flagUp = 0.001;
-      sparks.push({ x: CASTLE_X + 30, y: G - 100, t0: now(), c: flagColor });
-      pop(CASTLE_X, G - 70, `${best} ops thay vì ${Math.max(s.man, s.ai)}`, '#fde68a');
+      if (!mode3d) {
+        flagUp[s.route] = 0.001;
+        const fx = CASTLE_X - 18 + ['full', 'hybrid', 'manual'].indexOf(s.route) * 20;
+        sparks.push({ x: fx, y: G - 190, t0: now(), c: LANES[s.route].c1 });
+        pop(CASTLE_X - 30, LANES[s.route].y - 30, `${best} ops thay vì ${Math.max(s.man, s.ai)}`, '#fde68a');
+      }
       log(`<b>#${c.id}</b> 🏰 Tới CVAT qua lối <b>${ROUTE_NAME[s.route]}</b>: chỉ <b>${best}</b> thao tác (đổ bừa AI / vẽ tay sẽ tốn ${Math.max(s.man, s.ai)}). Tiết kiệm <b>${Math.abs(s.man - s.ai)}</b> ops.`);
       void saved;
+      return { best, worst: Math.max(s.man, s.ai) };
     }
     const now = () => (performance.now() - t0) / 1000;
 
@@ -414,15 +446,16 @@
       const tn = performance.now(); let total = Math.min(0.25, (tn - last) / 1000); last = tn;
       const t = now();
       if (visible) {
+        const frameDt = total;
         // chia nhỏ bước thời gian để máy yếu / tab chậm vẫn chạy đúng tốc độ
         while (total > 0) {
           const dt = Math.min(0.03, total); total -= dt;
-          if (auto) { autoT -= dt; if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3]); autoT = 5.2; } }
-          for (const c of chars) step(c, dt, t);
+          if (auto) { autoT -= dt; if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3]); autoT = mode3d ? 6.5 : 5.2; } }
+          if (mode3d && three) three.update(dt); else for (const c of chars) step(c, dt, t);
         }
         const dt = 0.016;
         for (let i = chars.length - 1; i >= 0; i--) if (chars[i].dead) chars.splice(i, 1);
-        if (flagUp > 0 && flagUp < 1) flagUp = Math.min(1, flagUp + dt * 1.4);
+        for (const k in flagUp) if (flagUp[k] > 0 && flagUp[k] < 1) flagUp[k] = Math.min(1, flagUp[k] + dt * 1.4);
         // camera theo nhân vật mới nhất khi màn hình hẹp
         if (maxCam() > 0) {
           const lead = chars.filter((c) => !c.hide).slice(-1)[0];
@@ -430,7 +463,7 @@
           camX += (camTarget - camX) * Math.min(1, dt * 3);
           clampCam();
         } else camX = 0;
-        render(t);
+        if (mode3d && three) three.render(t, frameDt); else render(t);
       }
     }
     function frame() { tick(); requestAnimationFrame(frame); }
@@ -440,21 +473,47 @@
       drawSky(t);
       bush(100); bush(345); bush(590); bush(930);
       pipe(IN_X, 40, '#38bdf8', '#0369a1', 'IN');
+      drawGround();
       gate(t); routerSign(t);
       for (const b of BLOCKS) block(b, t);
-      for (const p of PIPES) pipe(p.x, p.h, p.c1, p.c2);
-      pipe(EXIT_X, 28, '#a3a3a3', '#525252');
       castle(t);
+      lanes(t);
       for (const c of chars) drawBot(c, t);
       for (const cn of coins) drawCoin(cn, t);
       for (const sp of sparks) drawSpark(sp, t);
       for (let i = coins.length - 1; i >= 0; i--) if (coins[i].dead) coins.splice(i, 1);
       for (let i = sparks.length - 1; i >= 0; i--) if (sparks[i].dead) sparks.splice(i, 1);
-      drawGround();
-      // nhãn HTML
-      for (const { L, el } of labelEls) { el.style.left = sx(L.x) + 'px'; el.style.top = sy(L.y) + 'px'; }
-      layer.querySelectorAll('.g-pop').forEach((el) => { el.style.left = sx(el._wx) + 'px'; el.style.top = sy(el._wy) + 'px'; });
+      placeLabels();
     }
+
+    /* ---------- chế độ 3D: runner 3 lối (module riêng, tải khi cần) ---------- */
+    let mode3d = false, three = null, loading3d = false, userPicked = false;
+    function scr(x, y) { return [sx(x), sy(y)]; }
+    function placeLabels() {
+      for (const { L, el } of labelEls) { const [l, tp] = scr(L.x, L.y); el.style.left = l + 'px'; el.style.top = tp + 'px'; }
+      layer.querySelectorAll('.g-pop').forEach((el) => { const [l, tp] = scr(el._wx, el._wy); el.style.left = l + 'px'; el.style.top = tp + 'px'; });
+    }
+    function onSpawn() { counts.total++; bumpStat('h-total', counts.total); return ++seq; }
+    async function set3d(on) {
+      if (on && !three) {
+        if (loading3d) return;
+        loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
+        try {
+          const mod = await import('/static/runner3d.js?v=5');
+          three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish });
+        } catch (err) { console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D'; log('Không tải được chế độ 3D (cần Internet để tải Three.js). Vẫn xem được bản 2D.'); return; }
+        loading3d = false;
+      }
+      mode3d = on;
+      box.classList.toggle('is-3d', on);
+      canvas.hidden = on; layer.hidden = on; if (three) three.show(on);
+      chars.length = 0; autoT = 0.4;
+      $('h-3d').textContent = on ? '🕹 Xem 2D' : '🧊 Xem 3D';
+      $('h-view').hidden = !on;
+      if (three) $('h-view').textContent = three.view === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo';
+      resize();
+    }
+    const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } })();
 
     /* ---------- bảng thông tin ---------- */
     function showInfo(id) {
@@ -470,10 +529,12 @@
       if (dragMoved) return;
       const r = canvas.getBoundingClientRect();
       const wx = (e.clientX - r.left - (viewW > W ? (cssW - W * scale) / 2 : 0)) / scale + camX;
-      const pts = [['input', IN_X], ['detector', 170], ['guards', GATE_X], ['estimator', 420], ['conformal', 540], ['router', ROUTER_X], ['full', 742], ['hybrid', 812], ['manual', 882], ['cvat', CASTLE_X]];
+      const wy = (e.clientY - r.top - offY()) / scale;
+      const pts = [['input', IN_X, G - 20], ['detector', 170, 228], ['guards', GATE_X, G - 25], ['estimator', 420, 228], ['conformal', 540, 228], ['router', ROUTER_X, G - 40],
+        ['full', 900, G - 120], ['hybrid', 880, G - 64], ['manual', 860, G - 10], ['cvat', CASTLE_X, G - 80]];
       let best = null, bd = 1e9;
-      for (const [id, x] of pts) { const d = Math.abs(x - wx); if (d < bd) { bd = d; best = id; } }
-      if (bd < 45) showInfo(best);
+      for (const [id, x, y] of pts) { const d = Math.hypot(x - wx, (y - wy) * 1.4); if (d < bd) { bd = d; best = id; } }
+      if (bd < 60) showInfo(best);
     });
     // vuốt / kéo để xem màn chơi (màn hình hẹp)
     let dragMoved = false, dragCam = 0;
@@ -485,7 +546,11 @@
     });
     window.addEventListener('pointerup', () => { dragX = null; setTimeout(() => { dragMoved = false; }, 0); });
 
-    document.querySelectorAll('[data-spawn]').forEach((b) => b.addEventListener('click', () => { spawn(b.dataset.spawn); userCam = 0; }));
+    document.querySelectorAll('[data-spawn]').forEach((b) => b.addEventListener('click', () => { spawn(b.dataset.spawn, true); userCam = 0; }));
+    $('h-3d').onclick = () => { userPicked = true; set3d(!mode3d); };
+    $('h-view').onclick = () => { if (!three) return; three.setView(three.view === 'chase' ? 'overview' : 'chase'); $('h-view').textContent = three.view === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo'; };
+    // mặc định mở bản 3D khi khu vực sắp hiện ra (nếu máy hỗ trợ WebGL)
+    if (hasGL) new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); if (!userPicked) set3d(true); } }, { rootMargin: '400px' }).observe(box);
     $('h-auto').onclick = () => { auto = !auto; $('h-auto').textContent = auto ? '⏸ Tự động' : '▶ Tự động'; };
 
     new ResizeObserver(resize).observe(box);
@@ -590,20 +655,58 @@
         ${SYS.main.map((L) => `<div class="sys-layer ${L.cls}"><div class="sys-lh"><span>${esc(L.h)}</span><code>${esc(L.code)}</code></div><div class="sys-items">${L.nodes.map(node).join('')}</div></div>`).join('')}
       </div>
       <div class="sys-col ext"><div class="sys-col-h">${esc(SYS.ext.h)}</div>${SYS.ext.nodes.map(node).join('')}</div>`;
-    const show = (id) => {
-      const d = SYS_INFO[id]; if (!d) return;
-      host.querySelectorAll('.sys-node').forEach((b) => b.classList.toggle('is-on', b.dataset.id === id));
-      const entries = Object.entries(d[2]);
-      const half = Math.ceil(entries.length / 2);
-      const dl = (arr) => `<dl>${arr.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
-      $('sys-detail').innerHTML = `<div class="k">${esc(d[0])}</div><h3>${esc(d[1])}</h3>${dl(entries.slice(0, half))}${dl(entries.slice(half))}`;
+    // khung nổi cạnh mục: rê chuột để xem, bấm để ghim (điện thoại: chạm)
+    const pop = document.createElement('div');
+    pop.className = 'sys-pop'; pop.hidden = true; pop.setAttribute('role', 'tooltip');
+    host.appendChild(pop);
+    let cur = null, pinned = false, hideT = 0;
+    const show = (btn) => {
+      const id = btn.dataset.id, d = SYS_INFO[id]; if (!d) return;
+      clearTimeout(hideT); cur = btn;
+      host.querySelectorAll('.sys-node').forEach((b) => b.classList.toggle('is-on', b === btn));
+      pop.innerHTML = `<button class="sys-pop-x" aria-label="Đóng">×</button><div class="k">${esc(d[0])}</div><h3>${esc(d[1])}</h3>` +
+        `<dl>${Object.entries(d[2]).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` +
+        `<div class="sys-pop-hint">${pinned ? 'Đã ghim · bấm × hoặc ra ngoài để đóng' : 'Bấm vào mục để ghim khung này'}</div>`;
+      pop.hidden = false;
+      const sr = host.getBoundingClientRect(), nr = btn.getBoundingClientRect();
+      const pw = Math.min(360, sr.width - 16); pop.style.width = pw + 'px';
+      const ph = pop.offsetHeight;
+      let left, top, side;
+      if (nr.right - sr.left + 12 + pw <= sr.width) { left = nr.right - sr.left + 12; side = 'r'; }
+      else if (nr.left - sr.left - 12 - pw >= 0) { left = nr.left - sr.left - 12 - pw; side = 'l'; }
+      else { left = Math.max(8, Math.min(sr.width - pw - 8, nr.left - sr.left + nr.width / 2 - pw / 2)); side = 'b'; }
+      if (side === 'b') top = nr.bottom - sr.top + 10;
+      else top = Math.max(0, Math.min(sr.height - ph, nr.top - sr.top + nr.height / 2 - ph / 2));
+      pop.style.left = left + 'px'; pop.style.top = top + 'px'; pop.dataset.side = side;
+      // mũi tên trỏ về mục
+      const ay = side === 'b' ? 0 : Math.max(14, Math.min(ph - 14, nr.top - sr.top + nr.height / 2 - top));
+      const ax = side === 'b' ? Math.max(14, Math.min(pw - 14, nr.left - sr.left + nr.width / 2 - left)) : 0;
+      pop.style.setProperty('--ay', ay + 'px'); pop.style.setProperty('--ax', ax + 'px');
     };
-    host.addEventListener('click', (e) => {
-      const b = e.target.closest('.sys-node'); if (!b) return;
-      show(b.dataset.id);
-      if (window.innerWidth < 1100) $('sys-detail').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const hide = () => { pinned = false; cur = null; pop.hidden = true; host.querySelectorAll('.sys-node.is-on').forEach((b) => b.classList.remove('is-on')); };
+    const canHover = matchMedia('(hover: hover)').matches;
+    host.addEventListener('mouseover', (e) => {
+      if (!canHover || pinned) return;
+      const b = e.target.closest('.sys-node'); if (b && b !== cur) show(b);
+      if (b || e.target.closest('.sys-pop')) clearTimeout(hideT);
     });
-    show('mlest');
+    host.addEventListener('mouseout', (e) => {
+      if (!canHover || pinned) return;
+      const to = e.relatedTarget;
+      if (to && (to.closest('.sys-node') || to.closest('.sys-pop'))) return;
+      hideT = setTimeout(hide, 180);
+    });
+    host.addEventListener('click', (e) => {
+      if (e.target.closest('.sys-pop-x')) { hide(); return; }
+      if (e.target.closest('.sys-pop')) return;
+      const b = e.target.closest('.sys-node');
+      if (!b) { if (pinned) hide(); return; }
+      if (pinned && cur === b) { hide(); return; }
+      pinned = true; show(b);
+    });
+    document.addEventListener('click', (e) => { if (pinned && !host.contains(e.target)) hide(); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !pop.hidden) hide(); });
+    window.addEventListener('resize', () => { if (cur && !pop.hidden) show(cur); });
   }
 
   /* =================================================================

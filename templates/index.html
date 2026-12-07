@@ -7,7 +7,13 @@
 <meta name="description" content="M31: Ước lượng pre-label sửa nhiều — Model hay Manual? Tích hợp AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=7">
+<link rel="stylesheet" href="/static/landing.css?v=9">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
 </head>
 <body>
 <div class="progress-line" id="progress-line"></div>
@@ -269,16 +275,18 @@
         <button class="btn btn-primary btn-sm" data-spawn="hybrid" style="background:#fdba74">🌗 Frame sót vật thể</button>
         <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ Frame đêm mưa</button>
         <button class="btn btn-secondary btn-sm" id="h-auto">⏸ Tự động</button>
+        <button class="btn btn-dark btn-sm" id="h-3d">🧊 Xem 3D</button>
+        <button class="btn btn-secondary btn-sm" id="h-view" hidden title="Đặt lại góc nhìn 3D">⟲ Góc nhìn</button>
       </div>
       <div class="hud-log" id="h-log">Đang mở màn…</div>
-      <div class="game-hint">Bấm vào từng khối / ống / lâu đài để xem trạm đó làm gì. Trên điện thoại: vuốt ngang để xem cả màn chơi.</div>
+      <div class="game-hint">Bấm vào từng khối / ống / lâu đài để xem trạm đó làm gì. Bản 2D: vuốt ngang để xem cả màn chơi. Bản 3D: kéo để xoay, cuộn hoặc chụm hai ngón để phóng to, chuột phải hoặc hai ngón để dịch.</div>
     </div>
   </div>
 
   <!-- tab 2: kiến trúc tổng thể -->
   <div class="arch-pane" data-pane="system" role="tabpanel" hidden>
     <div class="sys" id="sys"></div>
-    <div class="sys-detail card" id="sys-detail"></div>
+    <p class="model-note">Rê chuột vào từng mục để xem chi tiết; bấm để ghim khung thông tin (trên điện thoại: chạm).</p>
   </div>
 
   <!-- tab 3: chi tiết mô hình -->
@@ -344,6 +352,6 @@
 </main>
 
 <script src="/static/landing.js?v=7"></script>
-<script src="/static/arch.js?v=3"></script>
+<script src="/static/arch.js?v=12"></script>
 </body>
 </html>
