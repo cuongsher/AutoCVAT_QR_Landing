@@ -288,7 +288,7 @@
             </div>
             <div class="log-wrap">
               <table>
-                <thead><tr><th>Thời gian</th><th>Phiên cài đặt</th><th>Kết quả</th><th>Thiết bị</th><th>Trình duyệt / Ghi chú</th></tr></thead>
+                <thead><tr><th>Thời gian</th><th>Phiên cài đặt</th><th>Kết quả</th><th>Thiết bị / Dòng máy</th><th>Khu vực / IP</th></tr></thead>
                 <tbody id="log"><tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr></tbody>
               </table>
             </div>
@@ -325,7 +325,7 @@
             <div class="card-title">📋 Lịch sử người quét vào Landing Page <small>Tự động lưu mỗi khi có người quét mã QR bên trái</small></div>
             <div class="log-wrap" style="max-height:420px">
               <table>
-                <thead><tr><th>Thời gian</th><th>Thiết bị</th><th>Trình duyệt</th></tr></thead>
+                <thead><tr><th>Thời gian</th><th>Thiết bị / Dòng máy</th><th>Khu vực / IP</th></tr></thead>
                 <tbody id="landing-log"><tr><td colspan="3" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr></tbody>
               </table>
             </div>
@@ -433,15 +433,18 @@
     });
     schedTick();
     $('cur-sess').textContent = s.session_label || 'Phiên #1';
-    $('log').innerHTML = s.log.length ? s.log.map(l =>
-      `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${esc(l.session || 'Phiên #1')}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td><code>${esc(l.device)}</code></td><td class="ua" title="${esc(l.ua)}">${esc(l.ua)}</td></tr>`
-    ).join('') : '<tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
+    $('log').innerHTML = s.log.length ? s.log.map(l => {
+      const dev = l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`;
+      const extra = l.loc ? esc(l.loc) : esc(l.ua || '—');
+      return `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${esc(l.session || 'Phiên #1')}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${extra}</td></tr>`;
+    }).join('') : '<tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
     $('landing-qr-url').textContent = s.landing_qr_url || '';
     $('k-landing').textContent = s.landing_scans || 0;
     const ll = s.landing_log || [];
-    $('landing-log').innerHTML = ll.length ? ll.map(l =>
-      `<tr><td>${esc(l.t)}</td><td><code>${esc(l.device)}</code></td><td class="ua" title="${esc(l.ua)}">${esc(l.ua)}</td></tr>`
-    ).join('') : '<tr><td colspan="3" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
+    $('landing-log').innerHTML = ll.length ? ll.map(l => {
+      const dev = l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`;
+      return `<tr><td>${esc(l.t)}</td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;
+    }).join('') : '<tr><td colspan="3" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
   }
 
   async function refresh() { try { paint(await api('/api/admin/state')); } catch (e) { /* bỏ qua */ } }

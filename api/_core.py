@@ -30,7 +30,7 @@ from http import HTTPStatus
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 import segno
 
@@ -338,6 +338,72 @@ def vn_time(ts: float | None = None) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or time.time()) + 7 * 3600))
 
 
+def parse_device_info(headers, client_ip: str = "") -> tuple[str, str]:
+    """Tach ten thiet bi/HDH/trinh duyet de doc + khu vuc/IP tu HTTP headers."""
+    ua = (headers.get("User-Agent") or "")[:240]
+    ch_model = (headers.get("Sec-CH-UA-Model") or "").strip().strip('"')
+    ch_ver = (headers.get("Sec-CH-UA-Platform-Version") or "").strip().strip('"')
+
+    # 1. OS + model
+    if "iPhone" in ua:
+        m = re.search(r"OS (\d+(?:_\d+)?)", ua)
+        ver = f" iOS {m.group(1).replace('_', '.')}" if m else ""
+        os_part = f"📱 iPhone{ver}"
+    elif "iPad" in ua:
+        os_part = "📱 iPad"
+    elif "Android" in ua:
+        m = re.search(r"Android\s+([\d.]+)", ua)
+        ver = f" {m.group(1)}" if m else (f" {ch_ver.split('.')[0]}" if ch_ver else "")
+        model = ch_model if ch_model and ch_model != "K" else ""
+        if not model:
+            mm = re.search(r"Android[^;]*;\s*([^;)]+)", ua)
+            if mm:
+                cand = re.sub(r"\s+Build/.*$", "", mm.group(1)).strip()
+                if cand and cand not in ("K", "Mobile", "wv", "U", "Linux") and not cand.startswith("zh-"):
+                    model = cand[:28]
+        os_part = f"📱 Android{ver}" + (f" · {model}" if model else "")
+    elif "Windows" in ua:
+        os_part = "💻 Windows"
+    elif "Macintosh" in ua or "Mac OS X" in ua:
+        os_part = "💻 macOS"
+    elif "Linux" in ua:
+        os_part = "💻 Linux"
+    else:
+        os_part = "🌐 Thiết bị khác"
+
+    # 2. App / Browser
+    app = ""
+    for pat, name in (
+        (r"Zalo", "Zalo"),
+        (r"FBAN|FBAV", "Facebook"),
+        (r"Instagram", "Instagram"),
+        (r"MicroMessenger", "WeChat"),
+        (r"Line/", "LINE"),
+        (r"TikTok|musical_ly", "TikTok"),
+        (r"SamsungBrowser", "Samsung"),
+        (r"EdgA|EdgiOS|Edg/", "Edge"),
+        (r"OPR/|Opera", "Opera"),
+        (r"CriOS|Chrome/", "Chrome"),
+        (r"FxiOS|Firefox/", "Firefox"),
+        (r"Safari/", "Safari"),
+    ):
+        if re.search(pat, ua):
+            app = name
+            break
+    device_name = f"{os_part} · {app}" if app else os_part
+
+    # 3. Location / IP (Vercel cung cap x-vercel-ip-city / country)
+    city = unquote(headers.get("X-Vercel-IP-City") or "").strip()
+    country = (headers.get("X-Vercel-IP-Country") or "").strip()
+    ip = (headers.get("X-Forwarded-For") or "").split(",")[0].strip() or client_ip
+    loc_parts = [p for p in (city, country) if p]
+    if loc_parts:
+        loc = ", ".join(loc_parts) + (f" ({ip})" if ip else "")
+    else:
+        loc = ip or "—"
+    return device_name[:90], loc[:60]
+
+
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
     server_version = "AutoCVAT-QR/2.0"
@@ -349,6 +415,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version")
         for k, v in (headers or {}).items():
             self.send_header(k, v)
         self.end_headers()
@@ -573,18 +640,21 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_landing_scan(self):
         ua = (self.headers.get("User-Agent") or "")[:160]
+        cip = self.client_address[0] if self.client_address else ""
+        device_name, loc = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
         now = time.time()
         with _lock:
             st = STORE.load()
             st["landing_scans"] = int(st.get("landing_scans") or 0) + 1
             llog = list(st.get("landing_log") or [])
-            llog.append({"t": vn_time(now), "device": device[:6], "ua": ua})
+            llog.append({"t": vn_time(now), "device": device[:6], "device_name": device_name, "loc": loc, "ua": ua})
             st["landing_log"] = llog[-MAX_LOG:]
             STORE.save(st)
         self.send_response(HTTPStatus.FOUND)
         self.send_header("Location", f"{self.base()}/")
         self.send_header("Cache-Control", "no-store")
+        self.send_header("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version")
         self.send_header("Set-Cookie", f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax")
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -662,6 +732,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
+        cip = self.client_address[0] if self.client_address else ""
+        device_name, loc = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
         set_cookie = {"Set-Cookie": f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax"}
         now = time.time()
@@ -695,6 +767,7 @@ class Handler(BaseHTTPRequestHandler):
                 st["denied_total"] += 1
             st["log"] = (st["log"] + [{
                 "t": vn_time(now), "result": result, "device": device[:6],
+                "device_name": device_name, "loc": loc,
                 "session": st.get("session_label") or "Phiên #1", "ua": ua,
             }])[-MAX_LOG:]
             STORE.save(st)
