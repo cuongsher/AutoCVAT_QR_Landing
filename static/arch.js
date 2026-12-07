@@ -1046,9 +1046,4 @@
 
   buildSys();
   buildModels();
-
-  // chạm trên điện thoại: bật/tắt thông tin thành viên
-  document.querySelectorAll('.member').forEach((m) => m.addEventListener('click', () => {
-    if (matchMedia('(hover: none)').matches) m.classList.toggle('show-info');
-  }));
 })();
