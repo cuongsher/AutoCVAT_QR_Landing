@@ -83,8 +83,15 @@
       }
       if (tapHint) tapHint.textContent = `🔨 Đã gõ ${taps} lần — tiếp tục bấm để đập nhanh!`;
     }
+    if (splash) {
+      splash.addEventListener('pointerdown', (e) => {
+        if (smashed || closed) return;
+        if (e.target.closest('#intro-skip, #intro-choices')) return;
+        e.preventDefault();
+        tapEgg();
+      });
+    }
     if (eggHit) {
-      eggHit.addEventListener('pointerdown', (e) => { e.preventDefault(); tapEgg(); });
       eggHit.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapEgg(); } });
     }
 
