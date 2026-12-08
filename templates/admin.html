@@ -78,6 +78,7 @@
   .tag.ok { background: #d1fae5; } .tag.closed { background: #e2e8f0; } .tag.full, .tag.invalid, .tag.expired { background: #fee2e2; } .tag.already, .tag.scheduled { background: #fef3c7; } .tag.reset { background: #dbeafe; } .tag.session { background: #ede9fe; }
   .sess-pill { display: inline-block; padding: 1px 6px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 10.5px; font-weight: 800; background: #fffbeb; white-space: nowrap; }
   .cur-sess { font-size: 11px; font-weight: 800; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 7px; }
+  .dev-spec { font-size: 10.5px; color: var(--muted-2); font-weight: 700; margin-top: 2px; line-height: 1.3; }
   .log-wrap { max-height: 270px; overflow: auto; }
   .log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .log-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -434,7 +435,8 @@
     schedTick();
     $('cur-sess').textContent = s.session_label || 'Phiên #1';
     $('log').innerHTML = s.log.length ? s.log.map(l => {
-      const dev = l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`;
+      const dev = (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
+        + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '');
       const extra = l.loc ? esc(l.loc) : esc(l.ua || '—');
       return `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${esc(l.session || 'Phiên #1')}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${extra}</td></tr>`;
     }).join('') : '<tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
@@ -442,7 +444,8 @@
     $('k-landing').textContent = s.landing_scans || 0;
     const ll = s.landing_log || [];
     $('landing-log').innerHTML = ll.length ? ll.map(l => {
-      const dev = l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`;
+      const dev = (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
+        + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '');
       const isWeb = l.source === 'web';
       const srcTag = isWeb ? '<span class="tag reset">Truy cập web</span>' : '<span class="tag ok">Quét QR</span>';
       return `<tr><td>${esc(l.t)}</td><td>${srcTag}</td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;

@@ -104,6 +104,7 @@ def _default_state() -> dict:
         "log": [],
         "landing_scans": 0,
         "landing_log": [],
+        "device_profiles": {},   # device_id[:6] -> {device_name, specs}
         "target_url": TARGET_URL,
     }
 
@@ -345,41 +346,59 @@ def vn_time(ts: float | None = None) -> str:
     return time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime((ts or time.time()) + 7 * 3600))
 
 
-def parse_device_info(headers, client_ip: str = "") -> tuple[str, str]:
-    """Tach ten thiet bi/HDH/trinh duyet de doc + khu vuc/IP tu HTTP headers."""
-    ua = (headers.get("User-Agent") or "")[:240]
-    ch_model = (headers.get("Sec-CH-UA-Model") or "").strip().strip('"')
-    ch_ver = (headers.get("Sec-CH-UA-Platform-Version") or "").strip().strip('"')
+MODEL_MAP = (
+    ("SM-S938", "Galaxy S25 Ultra"), ("SM-S936", "Galaxy S25+"), ("SM-S931", "Galaxy S25"),
+    ("SM-S928", "Galaxy S24 Ultra"), ("SM-S926", "Galaxy S24+"), ("SM-S921", "Galaxy S24"),
+    ("SM-S918", "Galaxy S23 Ultra"), ("SM-S916", "Galaxy S23+"), ("SM-S911", "Galaxy S23"),
+    ("SM-S908", "Galaxy S22 Ultra"), ("SM-S906", "Galaxy S22+"), ("SM-S901", "Galaxy S22"),
+    ("SM-G998", "Galaxy S21 Ultra"), ("SM-G996", "Galaxy S21+"), ("SM-G991", "Galaxy S21"),
+    ("SM-F956", "Galaxy Z Fold6"), ("SM-F946", "Galaxy Z Fold5"), ("SM-F936", "Galaxy Z Fold4"),
+    ("SM-F741", "Galaxy Z Flip6"), ("SM-F731", "Galaxy Z Flip5"), ("SM-F721", "Galaxy Z Flip4"),
+    ("SM-A556", "Galaxy A55"), ("SM-A546", "Galaxy A54"), ("SM-A536", "Galaxy A53"),
+    ("SM-A356", "Galaxy A35"), ("SM-A346", "Galaxy A34"), ("SM-A155", "Galaxy A15"),
+    ("SM-A156", "Galaxy A15 5G"), ("SM-A055", "Galaxy A05"), ("SM-A057", "Galaxy A05s"),
+    ("SM-M546", "Galaxy M54"), ("SM-M346", "Galaxy M34"), ("SM-X", "Galaxy Tab"),
+)
 
-    # 1. OS + model
-    if "iPhone" in ua:
-        m = re.search(r"OS (\d+(?:_\d+)?)", ua)
-        ver = f" iOS {m.group(1).replace('_', '.')}" if m else ""
-        os_part = f"📱 iPhone{ver}"
-    elif "iPad" in ua:
-        os_part = "📱 iPad"
-    elif "Android" in ua:
-        m = re.search(r"Android\s+([\d.]+)", ua)
-        ver = f" {m.group(1)}" if m else (f" {ch_ver.split('.')[0]}" if ch_ver else "")
-        model = ch_model if ch_model and ch_model != "K" else ""
-        if not model:
-            mm = re.search(r"Android[^;]*;\s*([^;)]+)", ua)
-            if mm:
-                cand = re.sub(r"\s+Build/.*$", "", mm.group(1)).strip()
-                if cand and cand not in ("K", "Mobile", "wv", "U", "Linux") and not cand.startswith("zh-"):
-                    model = cand[:28]
-        os_part = f"📱 Android{ver}" + (f" · {model}" if model else "")
-    elif "Windows" in ua:
-        os_part = "💻 Windows"
-    elif "Macintosh" in ua or "Mac OS X" in ua:
-        os_part = "💻 macOS"
-    elif "Linux" in ua:
-        os_part = "💻 Linux"
-    else:
-        os_part = "🌐 Thiết bị khác"
+IPHONE_SCREENS = {
+    (440, 956, 3): "iPhone 16 Pro Max",
+    (402, 874, 3): "iPhone 16 Pro",
+    (430, 932, 3): "iPhone 14/15/16 Plus·Pro Max",
+    (393, 852, 3): "iPhone 14 Pro / 15 / 16",
+    (390, 844, 3): "iPhone 12 / 13 / 14",
+    (428, 926, 3): "iPhone 12/13 Pro Max · 14 Plus",
+    (375, 812, 3): "iPhone X/XS/11 Pro · 12/13 mini",
+    (414, 896, 3): "iPhone XS Max / 11 Pro Max",
+    (414, 896, 2): "iPhone XR / 11",
+    (414, 736, 3): "iPhone 6+/7+/8+",
+    (375, 667, 2): "iPhone SE / 6 / 7 / 8",
+}
 
-    # 2. App / Browser
-    app = ""
+
+def friendly_model(raw: str) -> str:
+    m = raw.strip()
+    if not m or m in ("K", "Mobile", "wv", "U", "Linux"):
+        return ""
+    up = m.upper()
+    for prefix, name in MODEL_MAP:
+        if up.startswith(prefix):
+            return f"Samsung {name} ({m})"
+    if up.startswith("SM-"):
+        return f"Samsung {m}"
+    if up.startswith("PIXEL"):
+        return f"Google {m}"
+    if up.startswith("CPH"):
+        return f"OPPO {m}"
+    if up.startswith("RMX"):
+        return f"Realme {m}"
+    if re.match(r"^V2\d{3}", up):
+        return f"vivo {m}"
+    if re.match(r"^2[1-5]\d{5,}[A-Z]{1,3}$", up):
+        return f"Xiaomi/Redmi {m}"
+    return m[:34]
+
+
+def detect_browser(ua: str) -> str:
     for pat, name in (
         (r"Zalo", "Zalo"),
         (r"FBAN|FBAV", "Facebook"),
@@ -395,9 +414,77 @@ def parse_device_info(headers, client_ip: str = "") -> tuple[str, str]:
         (r"Safari/", "Safari"),
     ):
         if re.search(pat, ua):
-            app = name
-            break
+            return name
+    return ""
+
+
+def parse_device_info(headers, client_ip: str = "", client_meta: dict | None = None) -> tuple[str, str, str]:
+    """Tach ten thiet bi/HDH/trinh duyet de doc + khu vuc/IP + thong so phan cung."""
+    ua = (headers.get("User-Agent") or "")[:240]
+    cm = client_meta or {}
+    ch_model = str(cm.get("model") or headers.get("Sec-CH-UA-Model") or "").strip().strip('"')
+    ch_ver = str(cm.get("platformVersion") or headers.get("Sec-CH-UA-Platform-Version") or "").strip().strip('"')
+    sw, sh = int(cm.get("sw") or 0), int(cm.get("sh") or 0)
+    dpr = round(float(cm.get("dpr") or 0))
+
+    # 1. OS + model
+    if "iPhone" in ua:
+        m = re.search(r"OS (\d+(?:_\d+)?)", ua)
+        ver = f" iOS {m.group(1).replace('_', '.')}" if m else ""
+        key = (min(sw, sh), max(sw, sh), dpr) if sw and sh and dpr else None
+        guess = IPHONE_SCREENS.get(key, "iPhone") if key else "iPhone"
+        os_part = f"📱 {guess}{ver}"
+    elif "iPad" in ua:
+        os_part = "📱 iPad"
+    elif "Android" in ua:
+        m = re.search(r"Android\s+([\d.]+)", ua)
+        ver_str = ch_ver.split(".")[0] if ch_ver and ch_ver != "0.0.0" else (m.group(1) if m else "")
+        ver = f" {ver_str}" if ver_str else ""
+        model = friendly_model(ch_model)
+        if not model:
+            mm = re.search(r"Android[^;]*;\s*([^;)]+)", ua)
+            if mm:
+                cand = re.sub(r"\s+Build/.*$", "", mm.group(1)).strip()
+                if cand and not cand.startswith("zh-"):
+                    model = friendly_model(cand)
+        os_part = f"📱 Android{ver}" + (f" · {model}" if model else "")
+    elif "Windows" in ua:
+        win_v = ""
+        if ch_ver:
+            try:
+                major = int(ch_ver.split(".")[0])
+                win_v = " 11" if major >= 13 else (" 10" if major >= 1 else "")
+            except ValueError:
+                pass
+        os_part = f"💻 Windows{win_v}"
+    elif "Macintosh" in ua or "Mac OS X" in ua:
+        os_part = "💻 macOS"
+    elif "Linux" in ua:
+        os_part = "💻 Linux"
+    else:
+        os_part = "🌐 Thiết bị khác"
+
+    app = detect_browser(ua)
     device_name = f"{os_part} · {app}" if app else os_part
+
+    # 2. Extra hardware specs from client_meta
+    spec_parts = []
+    if sw and sh:
+        spec_parts.append(f"{sw}×{sh}" + (f"@{dpr}x" if dpr else ""))
+    gpu = _clean_text(cm.get("gpu"), 42)
+    if gpu:
+        gpu = re.sub(r"^ANGLE\s*\([^,]+,\s*", "", gpu).rstrip(")")
+        gpu = re.sub(r"\s*Direct3D.*$", "", gpu).strip()[:36]
+        if gpu:
+            spec_parts.append(gpu)
+    cores = int(cm.get("cores") or 0)
+    mem = cm.get("mem")
+    if cores or mem:
+        spec_parts.append("/".join(p for p in (f"{cores}C" if cores else "", f"{mem}GB" if mem else "") if p))
+    net = _clean_text(cm.get("net"), 12)
+    if net:
+        spec_parts.append(net.upper())
+    specs = " · ".join(spec_parts)[:100]
 
     # 3. Location / IP (Vercel cung cap x-vercel-ip-city / country)
     city = unquote(headers.get("X-Vercel-IP-City") or "").strip()
@@ -408,7 +495,7 @@ def parse_device_info(headers, client_ip: str = "") -> tuple[str, str]:
         loc = ", ".join(loc_parts) + (f" ({ip})" if ip else "")
     else:
         loc = ip or "—"
-    return device_name[:90], loc[:60]
+    return device_name[:95], loc[:60], specs
 
 
 # --------------------------------------------------------------- handler ---
@@ -523,6 +610,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
+        if path == "/api/visit-meta":
+            return self.handle_visit_meta()
         if not path.startswith("/api/admin/"):
             return self._json({"error": "not found"}, 404)
         action = path[len("/api/admin/"):]
@@ -656,20 +745,60 @@ class Handler(BaseHTTPRequestHandler):
     def _record_landing_visit(self, source: str = "web") -> str:
         ua = (self.headers.get("User-Agent") or "")[:160]
         cip = self.client_address[0] if self.client_address else ""
-        device_name, loc = parse_device_info(self.headers, cip)
+        device_name, loc, specs = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
+        dev6 = device[:6]
         now = time.time()
         with _lock:
             st = STORE.load()
+            prof = (st.get("device_profiles") or {}).get(dev6)
+            if prof:
+                if prof.get("device_name"):
+                    device_name = prof["device_name"]
+                if prof.get("specs") and not specs:
+                    specs = prof["specs"]
             st["landing_scans"] = int(st.get("landing_scans") or 0) + 1
             llog = list(st.get("landing_log") or [])
             llog.append({
-                "t": vn_time(now), "device": device[:6], "device_name": device_name,
-                "loc": loc, "source": source, "ua": ua,
+                "t": vn_time(now), "device": dev6, "device_name": device_name,
+                "specs": specs, "loc": loc, "source": source, "ua": ua,
             })
             st["landing_log"] = llog[-MAX_LOG:]
             STORE.save(st)
         return device
+
+    def handle_visit_meta(self):
+        """Nhan thong tin phan cung / model tu client JS (User-Agent Client Hints, GPU, man hinh)."""
+        body = self._read_json()
+        device = self._device()
+        if not device:
+            return self._json({"ok": False})
+        dev6 = device[:6]
+        cip = self.client_address[0] if self.client_address else ""
+        device_name, loc, specs = parse_device_info(self.headers, cip, body)
+        with _lock:
+            st = STORE.load()
+            profs = dict(st.get("device_profiles") or {})
+            profs[dev6] = {"device_name": device_name, "specs": specs}
+            if len(profs) > 300:
+                for k in list(profs.keys())[:-250]:
+                    profs.pop(k, None)
+            st["device_profiles"] = profs
+            # Cap nhat ban ghi gan nhat cua thiet bi nay trong landing_log & log
+            for row in reversed(st.get("landing_log") or []):
+                if row.get("device") == dev6:
+                    row["device_name"] = device_name
+                    if specs:
+                        row["specs"] = specs
+                    break
+            for row in reversed(st.get("log") or []):
+                if row.get("device") == dev6:
+                    row["device_name"] = device_name
+                    if specs:
+                        row["specs"] = specs
+                    break
+            STORE.save(st)
+        return self._json({"ok": True})
 
     def handle_landing_scan(self):
         device = self._record_landing_visit("qr")
@@ -755,13 +884,20 @@ class Handler(BaseHTTPRequestHandler):
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
         cip = self.client_address[0] if self.client_address else ""
-        device_name, loc = parse_device_info(self.headers, cip)
+        device_name, loc, specs = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
+        dev6 = device[:6]
         set_cookie = {"Set-Cookie": f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax"}
         now = time.time()
 
         with _lock:
             st = STORE.load()
+            prof = (st.get("device_profiles") or {}).get(dev6)
+            if prof:
+                if prof.get("device_name"):
+                    device_name = prof["device_name"]
+                if prof.get("specs") and not specs:
+                    specs = prof["specs"]
             st["prev_codes"] = [c for c in st["prev_codes"] if c["until"] > now]
             valid = code == st["code"] or any(c["code"] == code for c in st["prev_codes"])
             if not valid:
@@ -788,8 +924,8 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 st["denied_total"] += 1
             st["log"] = (st["log"] + [{
-                "t": vn_time(now), "result": result, "device": device[:6],
-                "device_name": device_name, "loc": loc,
+                "t": vn_time(now), "result": result, "device": dev6,
+                "device_name": device_name, "specs": specs, "loc": loc,
                 "session": st.get("session_label") or "Phiên #1", "ua": ua,
             }])[-MAX_LOG:]
             STORE.save(st)
