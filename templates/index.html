@@ -7,7 +7,7 @@
 <meta name="description" content="M31: Auto-Label Correction Estimator (v2.23.0) — Adaptive Parameter Estimation & Unbiased Evaluation Pipeline trên nền tảng AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=17">
+<link rel="stylesheet" href="/static/landing.css?v=18">
 <script>
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -65,7 +65,7 @@
       </svg>
     </div>
     <div class="intro-tap-hint" id="intro-tap-hint">👆 Bấm liên tục vào quả trứng để đập nhanh hơn!</div>
-    <div class="intro-bar-wrap">
+    <div class="intro-bar-wrap" id="intro-bar-wrap">
       <div class="intro-runners" id="intro-runners" aria-hidden="true">
         <!-- Nấm chạy trước, 3 linh vật khung ảnh (Full / Hybrid / Manual) đuổi theo sát nút -->
         <div class="runner-pack" id="runner-pack">
@@ -92,6 +92,14 @@
       </div>
       <div class="intro-bar"><i id="intro-fill"></i></div>
       <div class="intro-meta"><span id="intro-msg">Đang nạp M31 Engine…</span><b id="intro-pct">0%</b></div>
+    </div>
+    <div class="intro-choices" id="intro-choices" data-repo="{{REPO_URL}}" hidden>
+      <div class="intro-choices-title">🎉 Chào mừng tới AutoCVAT + M31! Bạn muốn xem gì trước?</div>
+      <div class="intro-choices-btns">
+        <button class="btn btn-primary btn-block" id="choice-info" type="button">📖 Xem thông tin dự án</button>
+        <a class="btn btn-dark btn-block" id="choice-repo" href="#qr">💻 Xem mã nguồn (GitHub)</a>
+        <button class="btn btn-secondary btn-block" id="choice-game" type="button">🎮 Chơi mô phỏng luồng 3D</button>
+      </div>
     </div>
   </div>
 </div>
@@ -510,7 +518,7 @@
   </footer>
 </main>
 
-<script src="/static/landing.js?v=18"></script>
+<script src="/static/landing.js?v=19"></script>
 <script src="/static/arch.js?v=22"></script>
 </body>
 </html>

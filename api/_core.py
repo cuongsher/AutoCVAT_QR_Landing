@@ -656,7 +656,8 @@ class Handler(BaseHTTPRequestHandler):
         path = parsed.path
         if path in ("/", "/index.html"):
             hdrs = None
-            if self.command != "HEAD" and "from" not in parse_qs(parsed.query):
+            qs = parse_qs(parsed.query)
+            if self.command != "HEAD" and "from" not in qs:
                 try:
                     dev = self._record_landing_visit("web")
                     hdrs = {"Set-Cookie": f"{COOKIE_NAME}={dev}; Max-Age=31536000; Path=/; SameSite=Lax"}
@@ -666,7 +667,10 @@ class Handler(BaseHTTPRequestHandler):
                 team = load_team()
             except Exception:  # Redis loi -> van hien trang voi du lieu mac dinh
                 team = [dict(m, photo_ver=None) for m in DEFAULT_TEAM]
-            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), TEAM=team_html(team)), headers=hdrs)
+            cookie = SimpleCookie(self.headers.get("Cookie") or "")
+            unlocked = "acq_ok" in cookie and cookie["acq_ok"].value == "1"
+            repo_url = html.escape(TARGET_URL) if unlocked else ""
+            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), REPO_URL=repo_url, TEAM=team_html(team)), headers=hdrs)
         if path == "/api/team":
             with _lock:
                 team = load_team()
@@ -1059,7 +1063,15 @@ class Handler(BaseHTTPRequestHandler):
             target = st["target_url"]
 
         if result == "ok":
-            return self._html(render("redirect.html", TARGET=html.escape(target)), 200, set_cookie)
+            self.send_response(HTTPStatus.FOUND)
+            self.send_header("Location", f"{self.base()}/?from=scan")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version")
+            self.send_header("Set-Cookie", f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax")
+            self.send_header("Set-Cookie", "acq_ok=1; Max-Age=600; Path=/; SameSite=Lax")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
 
         pages = {
             "closed": ("⏸", "Mã QR đang tạm đóng",

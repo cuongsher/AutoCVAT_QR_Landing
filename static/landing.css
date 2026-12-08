@@ -189,6 +189,13 @@ body { overflow-x: hidden; }
   font-size: 12.5px; font-weight: 800; color: var(--navy);
   font-family: ui-monospace, Consolas, monospace;
 }
+.intro-choices {
+  width: 100%; background: #fff; border: 2.5px solid var(--ink); border-radius: 6px;
+  box-shadow: 5px 5px 0 var(--ink); padding: 14px; text-align: center;
+  animation: panelIn .35s cubic-bezier(.2,.9,.25,1.2);
+}
+.intro-choices-title { font-size: 13.5px; font-weight: 800; color: var(--navy); margin-bottom: 10px; }
+.intro-choices-btns { display: grid; gap: 8px; }
 
 .progress-line { position: fixed; top: 0; left: 0; height: 4px; width: 0; background: var(--yellow); border-bottom: 1.5px solid var(--ink); z-index: 50; }
 

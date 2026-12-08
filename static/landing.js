@@ -107,7 +107,45 @@
         if (taps > 0) knockSfx(true);
         if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
         splash.classList.add('is-smash');
-        setTimeout(close, 1000);
+
+        const qs = new URLSearchParams(location.search);
+        const from = qs.get('from');
+        const choices = $('intro-choices');
+        const barWrap = $('intro-bar-wrap');
+        if ((from === 'scan' || from === 'qr') && choices) {
+          const repoUrl = choices.dataset.repo || '';
+          const repoBtn = $('choice-repo');
+          if (repoBtn) {
+            if (repoUrl) {
+              repoBtn.href = repoUrl;
+              repoBtn.target = '_blank';
+              repoBtn.rel = 'noopener';
+              repoBtn.textContent = '💻 Mở kho mã nguồn GitHub';
+              repoBtn.className = 'btn btn-primary btn-block';
+              $('choice-info').className = 'btn btn-secondary btn-block';
+            } else {
+              repoBtn.href = '#qr';
+              repoBtn.textContent = '💻 Xem mã nguồn (Quét QR)';
+              repoBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                close();
+                setTimeout(() => { const q = $('qr'); if (q) q.scrollIntoView({ behavior: 'smooth' }); }, 220);
+              });
+            }
+          }
+          $('choice-info').addEventListener('click', close);
+          $('choice-game').addEventListener('click', () => {
+            close();
+            setTimeout(() => { const a = $('arch'); if (a) a.scrollIntoView({ behavior: 'smooth' }); }, 220);
+          });
+          setTimeout(() => {
+            if (closed) return;
+            if (barWrap) barWrap.hidden = true;
+            choices.hidden = false;
+          }, 720);
+        } else {
+          setTimeout(close, 1000);
+        }
       }
     }
     requestAnimationFrame(step);
