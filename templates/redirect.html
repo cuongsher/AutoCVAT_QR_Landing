@@ -36,11 +36,14 @@
   const go = () => { if (moved) return; moved = true; location.replace(target); };
   setTimeout(go, 450);
   try {
+    const conn = navigator.connection || {};
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
     const meta = {
       sw: screen.width || 0, sh: screen.height || 0, dpr: window.devicePixelRatio || 1,
       cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0,
-      net: (navigator.connection && navigator.connection.effectiveType) || '',
-      gpu: '', model: '', platformVersion: '',
+      net: conn.effectiveType || '', rtt: conn.rtt || 0, down: conn.downlink || 0,
+      ttfb: nav && nav.responseStart > 0 ? Math.round(nav.responseStart - nav.requestStart) : 0,
+      gpu: '', webgl: '', model: '', platformVersion: '',
     };
     if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
       try {
@@ -51,7 +54,9 @@
     }
     try {
       const c = document.createElement('canvas');
-      const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+      const gl2 = c.getContext('webgl2');
+      const gl = gl2 || c.getContext('webgl') || c.getContext('experimental-webgl');
+      meta.webgl = gl2 ? 'WebGL2' : (gl ? 'WebGL1' : 'NoGL');
       if (gl) {
         const ext = gl.getExtension('WEBGL_debug_renderer_info');
         if (ext) meta.gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '';

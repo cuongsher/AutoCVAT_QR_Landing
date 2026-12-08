@@ -409,19 +409,27 @@
     document.addEventListener('click', () => cards.forEach(closeCard));
   })();
 
-  /* ---------- gửi bổ sung thông tin thiết bị (model thật, GPU, màn hình) ---------- */
+  /* ---------- gửi bổ sung thông tin thiết bị + số liệu hiệu năng (RUM) ---------- */
   (async function sendVisitMeta() {
     try {
+      const conn = navigator.connection || {};
       const meta = {
         sw: screen.width || 0,
         sh: screen.height || 0,
         dpr: window.devicePixelRatio || 1,
         cores: navigator.hardwareConcurrency || 0,
         mem: navigator.deviceMemory || 0,
-        net: (navigator.connection && navigator.connection.effectiveType) || '',
+        net: conn.effectiveType || '',
+        rtt: conn.rtt || 0,
+        down: conn.downlink || 0,
         gpu: '',
+        webgl: '',
         model: '',
         platformVersion: '',
+        ttfb: 0,
+        fcp: 0,
+        load: 0,
+        fps: 0,
       };
       if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
         try {
@@ -432,18 +440,49 @@
       }
       try {
         const c = document.createElement('canvas');
-        const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+        const gl2 = c.getContext('webgl2');
+        const gl = gl2 || c.getContext('webgl') || c.getContext('experimental-webgl');
+        meta.webgl = gl2 ? 'WebGL2' : (gl ? 'WebGL1' : 'NoGL');
         if (gl) {
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           if (ext) meta.gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '';
         }
       } catch { /* bỏ qua */ }
-      fetch('/api/visit-meta', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(meta),
-        keepalive: true,
-      }).catch(() => {});
+
+      const readTiming = () => {
+        try {
+          const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+          if (nav) {
+            if (nav.responseStart > 0) meta.ttfb = Math.round(nav.responseStart - nav.requestStart);
+            if (nav.loadEventEnd > 0) meta.load = Math.round(nav.loadEventEnd - nav.startTime);
+          }
+          const fcp = performance.getEntriesByName && performance.getEntriesByName('first-contentful-paint')[0];
+          if (fcp) meta.fcp = Math.round(fcp.startTime);
+        } catch { /* bỏ qua */ }
+      };
+      const post = () => {
+        readTiming();
+        fetch('/api/visit-meta', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(meta),
+          keepalive: true,
+        }).catch(() => {});
+      };
+      post();
+
+      // Đo FPS thực tế trong 1 giây sau khi load xong để gửi bổ sung phục vụ tối ưu hiệu năng
+      setTimeout(() => {
+        let frames = 0; const t0 = performance.now();
+        function countFps(t) {
+          frames++;
+          if (t - t0 >= 900) {
+            meta.fps = Math.round(frames * 1000 / (t - t0));
+            post();
+          } else requestAnimationFrame(countFps);
+        }
+        requestAnimationFrame(countFps);
+      }, 1400);
     } catch { /* bỏ qua */ }
   })();
 })();

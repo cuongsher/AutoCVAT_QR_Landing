@@ -484,7 +484,30 @@ def parse_device_info(headers, client_ip: str = "", client_meta: dict | None = N
     net = _clean_text(cm.get("net"), 12)
     if net:
         spec_parts.append(net.upper())
-    specs = " · ".join(spec_parts)[:100]
+    specs = " · ".join(spec_parts)[:110]
+
+    # 2b. Performance telemetry (phuc vu toi uu hieu nang)
+    perf_parts = []
+    for k, lbl, unit in (("ttfb", "TTFB", "ms"), ("fcp", "FCP", "ms"), ("load", "Load", "ms")):
+        v = cm.get(k)
+        if isinstance(v, (int, float)) and 0 < v < 60000:
+            perf_parts.append(f"{lbl} {int(round(v))}{unit}")
+    fps = cm.get("fps")
+    if isinstance(fps, (int, float)) and 1 <= fps <= 240:
+        perf_parts.append(f"{int(round(fps))}fps")
+    webgl = _clean_text(cm.get("webgl"), 10)
+    if webgl:
+        perf_parts.append(webgl)
+    rtt = cm.get("rtt")
+    down = cm.get("down")
+    if (isinstance(rtt, (int, float)) and rtt > 0) or (isinstance(down, (int, float)) and down > 0):
+        net_s = "/".join(p for p in (
+            f"{int(round(rtt))}ms" if isinstance(rtt, (int, float)) and rtt > 0 else "",
+            f"{down:g}Mbps" if isinstance(down, (int, float)) and down > 0 else "",
+        ) if p)
+        if net_s:
+            perf_parts.append(net_s)
+    perf = " · ".join(perf_parts)[:120]
 
     # 3. Location / IP (Vercel cung cap x-vercel-ip-city / country)
     city = unquote(headers.get("X-Vercel-IP-City") or "").strip()
@@ -495,7 +518,7 @@ def parse_device_info(headers, client_ip: str = "", client_meta: dict | None = N
         loc = ", ".join(loc_parts) + (f" ({ip})" if ip else "")
     else:
         loc = ip or "—"
-    return device_name[:95], loc[:60], specs
+    return device_name[:95], loc[:60], specs, perf
 
 
 # --------------------------------------------------------------- handler ---
@@ -745,7 +768,7 @@ class Handler(BaseHTTPRequestHandler):
     def _record_landing_visit(self, source: str = "web") -> str:
         ua = (self.headers.get("User-Agent") or "")[:160]
         cip = self.client_address[0] if self.client_address else ""
-        device_name, loc, specs = parse_device_info(self.headers, cip)
+        device_name, loc, specs, perf = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
         dev6 = device[:6]
         now = time.time()
@@ -761,21 +784,21 @@ class Handler(BaseHTTPRequestHandler):
             llog = list(st.get("landing_log") or [])
             llog.append({
                 "t": vn_time(now), "device": dev6, "device_name": device_name,
-                "specs": specs, "loc": loc, "source": source, "ua": ua,
+                "specs": specs, "perf": perf, "loc": loc, "source": source, "ua": ua,
             })
             st["landing_log"] = llog[-MAX_LOG:]
             STORE.save(st)
         return device
 
     def handle_visit_meta(self):
-        """Nhan thong tin phan cung / model tu client JS (User-Agent Client Hints, GPU, man hinh)."""
+        """Nhan thong tin phan cung / model / hieu nang tu client JS."""
         body = self._read_json()
         device = self._device()
         if not device:
             return self._json({"ok": False})
         dev6 = device[:6]
         cip = self.client_address[0] if self.client_address else ""
-        device_name, loc, specs = parse_device_info(self.headers, cip, body)
+        device_name, loc, specs, perf = parse_device_info(self.headers, cip, body)
         with _lock:
             st = STORE.load()
             profs = dict(st.get("device_profiles") or {})
@@ -790,12 +813,16 @@ class Handler(BaseHTTPRequestHandler):
                     row["device_name"] = device_name
                     if specs:
                         row["specs"] = specs
+                    if perf:
+                        row["perf"] = perf
                     break
             for row in reversed(st.get("log") or []):
                 if row.get("device") == dev6:
                     row["device_name"] = device_name
                     if specs:
                         row["specs"] = specs
+                    if perf:
+                        row["perf"] = perf
                     break
             STORE.save(st)
         return self._json({"ok": True})
@@ -884,7 +911,7 @@ class Handler(BaseHTTPRequestHandler):
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
         cip = self.client_address[0] if self.client_address else ""
-        device_name, loc, specs = parse_device_info(self.headers, cip)
+        device_name, loc, specs, perf = parse_device_info(self.headers, cip)
         device = self._device() or secrets.token_urlsafe(9)
         dev6 = device[:6]
         set_cookie = {"Set-Cookie": f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax"}
@@ -925,7 +952,7 @@ class Handler(BaseHTTPRequestHandler):
                 st["denied_total"] += 1
             st["log"] = (st["log"] + [{
                 "t": vn_time(now), "result": result, "device": dev6,
-                "device_name": device_name, "specs": specs, "loc": loc,
+                "device_name": device_name, "specs": specs, "perf": perf, "loc": loc,
                 "session": st.get("session_label") or "Phiên #1", "ua": ua,
             }])[-MAX_LOG:]
             STORE.save(st)

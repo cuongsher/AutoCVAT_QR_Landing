@@ -76,9 +76,15 @@
   td.ua { color: var(--muted-2); font-size: 11px; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tag { display: inline-block; padding: 1px 6px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 10.5px; font-weight: 800; white-space: nowrap; }
   .tag.ok { background: #d1fae5; } .tag.closed { background: #e2e8f0; } .tag.full, .tag.invalid, .tag.expired { background: #fee2e2; } .tag.already, .tag.scheduled { background: #fef3c7; } .tag.reset { background: #dbeafe; } .tag.session { background: #ede9fe; }
-  .sess-pill { display: inline-block; padding: 1px 6px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 10.5px; font-weight: 800; background: #fffbeb; white-space: nowrap; }
+  .sess-pill {
+    display: inline-block; padding: 2px 6px; border: 1.5px solid var(--ink); border-radius: 3px;
+    font-size: 10.5px; font-weight: 800; background: #fffbeb;
+    max-width: 118px; white-space: normal; line-height: 1.25;
+  }
+  .sess-pill small { display: block; font-size: 9.5px; color: var(--muted); font-weight: 700; }
   .cur-sess { font-size: 11px; font-weight: 800; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 7px; }
   .dev-spec { font-size: 10.5px; color: var(--muted-2); font-weight: 700; margin-top: 2px; line-height: 1.3; }
+  .dev-perf { font-size: 10px; color: #0369a1; font-weight: 800; margin-top: 1px; line-height: 1.3; font-family: ui-monospace, Consolas, monospace; }
   .log-wrap { max-height: 270px; overflow: auto; }
   .log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .log-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -283,6 +289,7 @@
                 <span class="cur-sess" id="cur-sess">Phiên #1</span>
               </div>
               <div class="log-actions">
+                <button class="btn btn-secondary btn-sm" id="btn-export-qr" title="Tải file CSV số liệu thiết bị & hiệu năng">📥 Xuất CSV</button>
                 <button class="btn btn-secondary btn-sm" id="btn-reset-counter" title="Đặt bộ đếm về 0 và cho phép thiết bị quét lại, vẫn giữ nguyên bảng nhật ký">↺ Reset bộ đếm (giữ lịch sử)</button>
                 <button class="btn btn-danger btn-sm" id="btn-clear-log" title="Chỉ xoá danh sách nhật ký hiển thị">🗑 Xoá lịch sử</button>
               </div>
@@ -323,7 +330,10 @@
 
         <main class="stack">
           <div class="card">
-            <div class="card-title">📋 Lịch sử truy cập &amp; quét QR Landing Page <small>Tự động lưu mọi lượt vào web trực tiếp hoặc quét mã QR</small></div>
+            <div class="log-head">
+              <div class="card-title" style="margin:0">📋 Lịch sử truy cập &amp; quét QR Landing Page <small>Tự động lưu thiết bị &amp; hiệu năng thực tế</small></div>
+              <button class="btn btn-secondary btn-sm" id="btn-export-landing" title="Tải file CSV số liệu truy cập & hiệu năng">📥 Xuất CSV</button>
+            </div>
             <div class="log-wrap" style="max-height:420px">
               <table>
                 <thead><tr><th>Thời gian</th><th>Nguồn</th><th>Thiết bị / Dòng máy</th><th>Khu vực / IP</th></tr></thead>
@@ -434,21 +444,24 @@
     });
     schedTick();
     $('cur-sess').textContent = s.session_label || 'Phiên #1';
+    const fmtSess = (txt) => {
+      const m = String(txt || 'Phiên #1').match(/^(.+?)\s*(\(.+\))$/);
+      return m ? `${esc(m[1])}<small>${esc(m[2])}</small>` : esc(txt || 'Phiên #1');
+    };
+    const fmtDev = (l) => (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
+      + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '')
+      + (l.perf ? `<div class="dev-perf">⚡ ${esc(l.perf)}</div>` : '');
     $('log').innerHTML = s.log.length ? s.log.map(l => {
-      const dev = (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
-        + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '');
       const extra = l.loc ? esc(l.loc) : esc(l.ua || '—');
-      return `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${esc(l.session || 'Phiên #1')}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${extra}</td></tr>`;
+      return `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${fmtSess(l.session)}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td title="${esc(l.ua || '')}">${fmtDev(l)}</td><td class="ua" title="${esc(l.ua || '')}">${extra}</td></tr>`;
     }).join('') : '<tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
     $('landing-qr-url').textContent = s.landing_qr_url || '';
     $('k-landing').textContent = s.landing_scans || 0;
     const ll = s.landing_log || [];
     $('landing-log').innerHTML = ll.length ? ll.map(l => {
-      const dev = (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
-        + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '');
       const isWeb = l.source === 'web';
       const srcTag = isWeb ? '<span class="tag reset">Truy cập web</span>' : '<span class="tag ok">Quét QR</span>';
-      return `<tr><td>${esc(l.t)}</td><td>${srcTag}</td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;
+      return `<tr><td>${esc(l.t)}</td><td>${srcTag}</td><td title="${esc(l.ua || '')}">${fmtDev(l)}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;
     }).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt truy cập nào.</td></tr>';
   }
 
@@ -506,6 +519,23 @@
   document.querySelectorAll('input[name=mode]').forEach(r => r.addEventListener('change', () =>
     update({ count_mode: r.value }, r.value === 'device' ? 'Đếm theo thiết bị' : 'Đếm theo lần quét')));
 
+  function downloadCsv(name, headers, rows) {
+    const cell = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const csv = '\uFEFF' + [headers.map(cell).join(','), ...rows.map(r => r.map(cell).join(','))].join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  $('btn-export-qr').onclick = () => {
+    if (!current || !current.log.length) return toast('Chưa có dữ liệu để xuất');
+    downloadCsv('autocvat_qr_scans.csv', ['Thoi_gian', 'Phien', 'Ket_qua', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Khu_vuc_IP', 'User_Agent'],
+      current.log.map(l => [l.t, l.session || 'Phiên #1', l.result, l.device, l.device_name || '', l.specs || '', l.perf || '', l.loc || '', l.ua || '']));
+  };
+  $('btn-export-landing').onclick = () => {
+    if (!current || !(current.landing_log || []).length) return toast('Chưa có dữ liệu để xuất');
+    downloadCsv('autocvat_landing_visits.csv', ['Thoi_gian', 'Nguon', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Khu_vuc_IP', 'User_Agent'],
+      current.landing_log.map(l => [l.t, l.source || 'qr', l.device, l.device_name || '', l.specs || '', l.perf || '', l.loc || '', l.ua || '']));
+  };
   $('btn-reset-counter').onclick = async () => {
     if (!confirm('Đặt lại bộ đếm về 0 (giữ nguyên nhật ký lịch sử quét)?\nCác thiết bị trước đó sẽ có thể quét lại ở phiên mới.')) return;
     try { await api('/api/admin/reset', { mode: 'counter' }); await refresh(); toast('Đã đặt lại bộ đếm (lịch sử được giữ nguyên)'); } catch (e) { toast('Lỗi: ' + e.message); }
