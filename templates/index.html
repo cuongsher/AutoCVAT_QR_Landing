@@ -7,7 +7,7 @@
 <meta name="description" content="M31: Auto-Label Correction Estimator (v2.23.0) — Adaptive Parameter Estimation & Unbiased Evaluation Pipeline trên nền tảng AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=19">
+<link rel="stylesheet" href="/static/landing.css?v=20">
 <script>
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -22,6 +22,8 @@
 </head>
 <body>
 <div class="intro-splash" id="intro-splash" aria-label="Đang tải M31 AutoCVAT">
+  <input id="ios-haptic-sw" type="checkbox" switch aria-hidden="true" tabindex="-1" style="position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none">
+  <label for="ios-haptic-sw" class="intro-haptic-layer" id="intro-haptic-layer" aria-hidden="true"></label>
   <button class="intro-skip" id="intro-skip" type="button">Bỏ qua ⏭</button>
   <div class="intro-stage" id="intro-stage">
     <div class="intro-badge">TEAM A-005 · CRACK THE EGG 2026</div>
@@ -518,7 +520,7 @@
   </footer>
 </main>
 
-<script src="/static/landing.js?v=23"></script>
+<script src="/static/landing.js?v=24"></script>
 <script src="/static/arch.js?v=22"></script>
 </body>
 </html>

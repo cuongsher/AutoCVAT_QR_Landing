@@ -60,20 +60,8 @@
     const skip = $('intro-skip');
     if (skip) skip.addEventListener('click', () => { trackClick('Bỏ qua intro', true); close(); });
 
-    // Tạo công tắc ẩn hỗ trợ rung Taptic Engine trên iOS 17.4+ Safari
-    const iosLbl = document.createElement('label');
-    iosLbl.style.cssText = 'position:fixed;left:-9999px;opacity:0;pointer-events:none';
-    const iosSw = document.createElement('input');
-    iosSw.type = 'checkbox';
-    iosSw.setAttribute('switch', '');
-    iosLbl.appendChild(iosSw);
-    document.body.appendChild(iosLbl);
-
     function haptic(pat) {
-      try {
-        if (navigator.vibrate && navigator.vibrate(pat)) return;
-      } catch {}
-      try { iosLbl.click(); } catch {}
+      try { if (navigator.vibrate) navigator.vibrate(pat); } catch {}
     }
 
     const POP_WORDS = ['+12% 🔨', 'BỘP! 💥', 'NỨT RỒI!', 'NHANH NỮA!', '+12% ⚡'];
@@ -82,7 +70,7 @@
       taps++;
       TEL.eggTaps = taps;
       progress = Math.min(1, progress + 0.12);
-      haptic(progress >= 0.7 ? 50 : 35);
+      haptic(progress >= 0.7 ? 55 : 40);
       knockSfx(false);
       if (eggHit) {
         eggHit.classList.remove('is-tap');
@@ -100,7 +88,10 @@
       }
       if (tapHint) tapHint.textContent = `🔨 Đã gõ ${taps} lần — tiếp tục bấm để đập nhanh!`;
     }
-    if (splash) {
+    const hapticLayer = $('intro-haptic-layer');
+    if (hapticLayer) {
+      hapticLayer.addEventListener('click', () => { tapEgg(); });
+    } else if (splash) {
       splash.style.touchAction = 'manipulation';
       splash.addEventListener('click', (e) => {
         if (smashed || closed) return;
