@@ -551,10 +551,13 @@ def parse_device_info(headers, client_ip: str = "", client_meta: dict | None = N
     tabs = _clean_text(cm.get("tabs"), 30)
     if tabs:
         ux_parts.append(f"Tab:{tabs}")
+    clicks = _clean_text(cm.get("clicks"), 120)
+    if clicks:
+        ux_parts.append(f"Bấm:{clicks}")
     ref = _clean_text(cm.get("ref"), 40)
     if ref:
         ux_parts.append(f"từ {ref}")
-    ux = " · ".join(ux_parts)[:140]
+    ux = " · ".join(ux_parts)[:240]
     err = _clean_text(cm.get("err"), 100)
 
     # 3. Location / IP (Vercel cung cap x-vercel-ip-city / country)

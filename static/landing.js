@@ -4,8 +4,18 @@
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const TEL = (window.__m31Telemetry = {
     t0: performance.now(), maxScroll: 0, eggTaps: 0, qrReveal: false,
-    used3d: false, fps3d: 0, tabs: new Set(), err: '', lcp: 0, cls: 0,
+    used3d: false, fps3d: 0, tabs: new Set(), clicks: [], err: '', lcp: 0, cls: 0,
+    flushNow: null,
   });
+  function trackClick(label, immediate) {
+    if (!label) return;
+    const clean = String(label).trim().slice(0, 28);
+    if (clean && TEL.clicks[TEL.clicks.length - 1] !== clean) {
+      TEL.clicks.push(clean);
+      if (TEL.clicks.length > 8) TEL.clicks.shift();
+    }
+    if (immediate && TEL.flushNow) TEL.flushNow();
+  }
   window.addEventListener('error', (e) => {
     if (!TEL.err && e && e.message) TEL.err = String(e.message).slice(0, 90);
   });
@@ -48,7 +58,7 @@
       setTimeout(() => splash.remove(), 400);
     }
     const skip = $('intro-skip');
-    if (skip) skip.addEventListener('click', close);
+    if (skip) skip.addEventListener('click', () => { trackClick('Bỏ qua intro', true); close(); });
 
     const POP_WORDS = ['+12% 🔨', 'BỘP! 💥', 'NỨT RỒI!', 'NHANH NỮA!', '+12% ⚡'];
     function tapEgg() {
@@ -123,18 +133,21 @@
               repoBtn.textContent = '💻 Mở kho mã nguồn GitHub';
               repoBtn.className = 'btn btn-primary btn-block';
               $('choice-info').className = 'btn btn-secondary btn-block';
+              repoBtn.addEventListener('click', () => trackClick('Chọn:Mã nguồn GitHub', true));
             } else {
               repoBtn.href = '#qr';
               repoBtn.textContent = '💻 Xem mã nguồn (Quét QR)';
               repoBtn.addEventListener('click', (e) => {
                 e.preventDefault();
+                trackClick('Chọn:QR mã nguồn', true);
                 close();
                 setTimeout(() => { const q = $('qr'); if (q) q.scrollIntoView({ behavior: 'smooth' }); }, 220);
               });
             }
           }
-          $('choice-info').addEventListener('click', close);
+          $('choice-info').addEventListener('click', () => { trackClick('Chọn:Thông tin dự án', true); close(); });
           $('choice-game').addEventListener('click', () => {
+            trackClick('Chọn:Mô phỏng 3D', true);
             close();
             setTimeout(() => { const a = $('arch'); if (a) a.scrollIntoView({ behavior: 'smooth' }); }, 220);
           });
@@ -484,7 +497,7 @@
         tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })(),
         bat: '', ref: refHost, gpu: '', webgl: '', model: '', platformVersion: '',
         ttfb: 0, fcp: 0, lcp: 0, cls: 0, load: 0, fps: 0, fps3d: 0,
-        dwell: 0, scroll: 0, eggTaps: 0, qrReveal: false, used3d: false, tabs: '', err: '',
+        dwell: 0, scroll: 0, eggTaps: 0, qrReveal: false, used3d: false, tabs: '', clicks: '', err: '',
       };
 
       // Core Web Vitals: LCP & CLS
@@ -538,6 +551,7 @@
         meta.qrReveal = TEL.qrReveal;
         meta.used3d = TEL.used3d;
         meta.tabs = [...TEL.tabs].join(',');
+        meta.clicks = TEL.clicks.join(' → ');
         meta.err = TEL.err;
         try {
           const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
@@ -576,6 +590,23 @@
         }
         requestAnimationFrame(countFps);
       }, 1400);
+
+      TEL.flushNow = () => send(true);
+
+      // Ghi nhận các nút chính người dùng bấm trên trang
+      document.addEventListener('click', (e) => {
+        const btn = e.target.closest('.topbar .nav a, .cta-row a, #qr-reveal-hit, #qr-toggle, .arch-tab, [data-spawn], #h-3d, #h-view, #h-sfx');
+        if (!btn) return;
+        let lbl = '';
+        if (btn.id === 'qr-reveal-hit' || btn.id === 'qr-toggle') lbl = 'Hiện/Ẩn QR';
+        else if (btn.id === 'h-3d') lbl = 'Đổi 2D/3D';
+        else if (btn.id === 'h-view') lbl = 'Đổi góc nhìn';
+        else if (btn.id === 'h-sfx') lbl = 'Âm thanh';
+        else if (btn.dataset.spawn) lbl = 'Thả:' + btn.dataset.spawn;
+        else if (btn.dataset.tab) lbl = 'Tab:' + btn.dataset.tab;
+        else lbl = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+        if (lbl) trackClick(lbl, false);
+      }, { passive: true });
 
       // Gửi cập nhật hành vi + FPS 3D khi người dùng rời tab hoặc đóng trang
       let lastFlush = 0;
