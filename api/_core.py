@@ -933,13 +933,7 @@ class Handler(BaseHTTPRequestHandler):
             target = st["target_url"]
 
         if result == "ok":
-            self.send_response(HTTPStatus.FOUND)
-            self.send_header("Location", target)
-            self.send_header("Cache-Control", "no-store")
-            self.send_header(*next(iter(set_cookie.items())))
-            self.send_header("Content-Length", "0")
-            self.end_headers()
-            return
+            return self._html(render("redirect.html", TARGET=html.escape(target)), 200, set_cookie)
 
         pages = {
             "closed": ("⏸", "Mã QR đang tạm đóng",

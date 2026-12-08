@@ -40,5 +40,33 @@
     </div>
   </div>
 </div>
+<script>
+(async function () {
+  try {
+    const meta = {
+      sw: screen.width || 0, sh: screen.height || 0, dpr: window.devicePixelRatio || 1,
+      cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0,
+      net: (navigator.connection && navigator.connection.effectiveType) || '',
+      gpu: '', model: '', platformVersion: '',
+    };
+    if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
+      try {
+        const hv = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']);
+        if (hv.model) meta.model = hv.model;
+        if (hv.platformVersion) meta.platformVersion = hv.platformVersion;
+      } catch {}
+    }
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl') || c.getContext('experimental-webgl');
+      if (gl) {
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        if (ext) meta.gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '';
+      }
+    } catch {}
+    fetch('/api/visit-meta', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(meta), keepalive: true }).catch(() => {});
+  } catch {}
+})();
+</script>
 </body>
 </html>
