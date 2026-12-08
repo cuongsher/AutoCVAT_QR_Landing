@@ -464,13 +464,21 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_GET(self):
-        path = urlparse(self.path).path
+        parsed = urlparse(self.path)
+        path = parsed.path
         if path in ("/", "/index.html"):
+            hdrs = None
+            if self.command != "HEAD" and "from" not in parse_qs(parsed.query):
+                try:
+                    dev = self._record_landing_visit("web")
+                    hdrs = {"Set-Cookie": f"{COOKIE_NAME}={dev}; Max-Age=31536000; Path=/; SameSite=Lax"}
+                except Exception:
+                    pass
             try:
                 team = load_team()
             except Exception:  # Redis loi -> van hien trang voi du lieu mac dinh
                 team = [dict(m, photo_ver=None) for m in DEFAULT_TEAM]
-            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), TEAM=team_html(team)))
+            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), TEAM=team_html(team)), headers=hdrs)
         if path == "/api/team":
             with _lock:
                 team = load_team()
@@ -645,7 +653,7 @@ class Handler(BaseHTTPRequestHandler):
         headers = {"Content-Disposition": 'attachment; filename="m31_landing_qr.svg"'} if dl else None
         self._send(200, buf.getvalue(), "image/svg+xml", headers)
 
-    def handle_landing_scan(self):
+    def _record_landing_visit(self, source: str = "web") -> str:
         ua = (self.headers.get("User-Agent") or "")[:160]
         cip = self.client_address[0] if self.client_address else ""
         device_name, loc = parse_device_info(self.headers, cip)
@@ -655,11 +663,18 @@ class Handler(BaseHTTPRequestHandler):
             st = STORE.load()
             st["landing_scans"] = int(st.get("landing_scans") or 0) + 1
             llog = list(st.get("landing_log") or [])
-            llog.append({"t": vn_time(now), "device": device[:6], "device_name": device_name, "loc": loc, "ua": ua})
+            llog.append({
+                "t": vn_time(now), "device": device[:6], "device_name": device_name,
+                "loc": loc, "source": source, "ua": ua,
+            })
             st["landing_log"] = llog[-MAX_LOG:]
             STORE.save(st)
+        return device
+
+    def handle_landing_scan(self):
+        device = self._record_landing_visit("qr")
         self.send_response(HTTPStatus.FOUND)
-        self.send_header("Location", f"{self.base()}/")
+        self.send_header("Location", f"{self.base()}/?from=qr")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Accept-CH", "Sec-CH-UA-Model, Sec-CH-UA-Platform, Sec-CH-UA-Platform-Version")
         self.send_header("Set-Cookie", f"{COOKIE_NAME}={device}; Max-Age=31536000; Path=/; SameSite=Lax")

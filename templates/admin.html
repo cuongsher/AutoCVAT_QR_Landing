@@ -317,16 +317,16 @@
               </a>
             </div>
           </div>
-          <div class="kpi"><b id="k-landing">0</b><span>tổng lượt quét vào Landing Page</span></div>
+          <div class="kpi"><b id="k-landing">0</b><span>tổng lượt truy cập / quét QR</span></div>
         </aside>
 
         <main class="stack">
           <div class="card">
-            <div class="card-title">📋 Lịch sử người quét vào Landing Page <small>Tự động lưu mỗi khi có người quét mã QR bên trái</small></div>
+            <div class="card-title">📋 Lịch sử truy cập &amp; quét QR Landing Page <small>Tự động lưu mọi lượt vào web trực tiếp hoặc quét mã QR</small></div>
             <div class="log-wrap" style="max-height:420px">
               <table>
-                <thead><tr><th>Thời gian</th><th>Thiết bị / Dòng máy</th><th>Khu vực / IP</th></tr></thead>
-                <tbody id="landing-log"><tr><td colspan="3" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr></tbody>
+                <thead><tr><th>Thời gian</th><th>Nguồn</th><th>Thiết bị / Dòng máy</th><th>Khu vực / IP</th></tr></thead>
+                <tbody id="landing-log"><tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt truy cập nào.</td></tr></tbody>
               </table>
             </div>
           </div>
@@ -443,8 +443,10 @@
     const ll = s.landing_log || [];
     $('landing-log').innerHTML = ll.length ? ll.map(l => {
       const dev = l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`;
-      return `<tr><td>${esc(l.t)}</td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;
-    }).join('') : '<tr><td colspan="3" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
+      const isWeb = l.source === 'web';
+      const srcTag = isWeb ? '<span class="tag reset">Truy cập web</span>' : '<span class="tag ok">Quét QR</span>';
+      return `<tr><td>${esc(l.t)}</td><td>${srcTag}</td><td title="${esc(l.ua || '')}">${dev}</td><td class="ua" title="${esc(l.ua || '')}">${esc(l.loc || l.ua || '—')}</td></tr>`;
+    }).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có lượt truy cập nào.</td></tr>';
   }
 
   async function refresh() { try { paint(await api('/api/admin/state')); } catch (e) { /* bỏ qua */ } }
