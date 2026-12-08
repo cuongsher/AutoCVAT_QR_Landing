@@ -60,7 +60,11 @@
     const skip = $('intro-skip');
     if (skip) skip.addEventListener('click', () => { trackClick('Bỏ qua intro', true); close(); });
 
+    let lastVib = 0;
     function haptic(pat) {
+      const now = performance.now();
+      if (now - lastVib < 60) return;
+      lastVib = now;
       try { if (navigator.vibrate) navigator.vibrate(pat); } catch {}
     }
 
@@ -70,12 +74,18 @@
       taps++;
       TEL.eggTaps = taps;
       progress = Math.min(1, progress + 0.12);
-      haptic(progress >= 0.7 ? 55 : 40);
+      haptic(progress >= 0.7 ? 120 : 90);
       knockSfx(false);
       if (eggHit) {
         eggHit.classList.remove('is-tap');
         void eggHit.offsetWidth;
         eggHit.classList.add('is-tap');
+      }
+      const stage = $('intro-stage');
+      if (stage) {
+        stage.classList.remove('is-bump');
+        void stage.offsetWidth;
+        stage.classList.add('is-bump');
       }
       if (tapFx) {
         const el = document.createElement('span');
@@ -129,7 +139,7 @@
         requestAnimationFrame(step);
       } else {
         smashed = true;
-        if (taps > 0) { knockSfx(true); haptic([70, 40, 140]); }
+        if (taps > 0) { knockSfx(true); haptic([120, 50, 180]); }
         if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
         splash.classList.add('is-smash');
 

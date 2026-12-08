@@ -55,6 +55,8 @@ body { overflow-x: hidden; }
 /* hiệu ứng vung búa nhẹ khi người dùng chạm vào trứng */
 .intro-art.is-tap .intro-hammer { animation: hammerTap .22s ease-out; }
 .intro-art.is-tap .egg-top, .intro-art.is-tap .egg-bot { animation: eggTapSquash .2s ease-out; }
+.intro-stage.is-bump { animation: tapBump .14s ease-out; }
+@keyframes tapBump { 0%,100% { transform: translate(0, 0); } 40% { transform: translate(-2px, 2px); } 75% { transform: translate(2px, -1px); } }
 @keyframes hammerTap {
   0%   { transform: rotate(22deg); }
   45%  { transform: rotate(-32deg); }
