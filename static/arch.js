@@ -264,6 +264,10 @@
         }
       }
 
+      const hap = (lvl) => {
+        if (!visible || !window.__m31Haptic) return;
+        try { window.__m31Haptic[lvl] && window.__m31Haptic[lvl](); } catch {}
+      };
       return {
         get enabled() { return on; },
         syncBgm,
@@ -274,10 +278,11 @@
           return on;
         },
         unlock,
-        click() { ensure(); tone(520, 0.045, 'triangle', 0.35, 0, 740); },
-        spawn() { tone(240, 0.13, 'triangle', 0.45, 0, 520); },
-        jump() { tone(260, 0.14, 'square', 0.28, 0, 620); },
+        click() { ensure(); hap('light'); tone(520, 0.045, 'triangle', 0.35, 0, 740); },
+        spawn() { hap('light'); tone(240, 0.13, 'triangle', 0.45, 0, 520); },
+        jump() { hap('light'); tone(260, 0.14, 'square', 0.28, 0, 620); },
         block() {
+          hap('medium');
           tone(180, 0.07, 'square', 0.32, 0, 110);
           tone(988, 0.07, 'square', 0.25, 0.05);
           tone(1319, 0.18, 'square', 0.25, 0.11);
@@ -286,10 +291,12 @@
           const n = performance.now();
           if (n - lastRing < 75) return;
           lastRing = n;
+          hap('light');
           tone(1046, 0.06, 'sine', 0.35, 0);
           tone(1568, 0.12, 'sine', 0.3, 0.045);
         },
         scan(warn) {
+          hap(warn ? 'medium' : 'light');
           if (warn) {
             tone(520, 0.09, 'sawtooth', 0.22, 0, 390);
             tone(390, 0.12, 'sawtooth', 0.22, 0.11, 310);
@@ -299,6 +306,7 @@
           }
         },
         route(kind) {
+          hap('medium');
           const seqs = {
             full: [523, 659, 784],
             hybrid: [440, 554, 659],
@@ -307,10 +315,12 @@
           (seqs[kind] || seqs.full).forEach((f, i) => tone(f, 0.09, 'triangle', 0.42, i * 0.075));
         },
         boost() {
+          hap('heavy');
           tone(440, 0.07, 'sawtooth', 0.22, 0, 880);
           tone(660, 0.11, 'sawtooth', 0.22, 0.05, 1320);
         },
         finish() {
+          hap('heavy');
           [523, 659, 784, 1046].forEach((f, i) =>
             tone(f, i === 3 ? 0.28 : 0.09, 'square', 0.24, i * 0.08)
           );
@@ -771,6 +781,7 @@
     /* ---------- bảng thông tin ---------- */
     function showInfo(id) {
       const d = STATIONS[id]; if (!d) return;
+      if (window.__m31Haptic) window.__m31Haptic.medium();
       $('h-info-k').textContent = d.k; $('h-info-t').textContent = d.t;
       $('h-info-list').innerHTML = d.items.map((x) => `<li>${x}</li>`).join('');
       $('h-info-o').textContent = d.o; $('h-info').hidden = false;

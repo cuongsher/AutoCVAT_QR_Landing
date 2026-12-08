@@ -2,6 +2,49 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* ---------- Haptic engine dùng chung (Android vibrate + iOS 17.4+ Taptic đa xung) ---------- */
+  const HAPTIC = (window.__m31Haptic = (() => {
+    const sw = $('ios-haptic-sw');
+    let lbl = null;
+    if (sw) {
+      lbl = document.createElement('label');
+      lbl.setAttribute('for', 'ios-haptic-sw');
+      lbl.setAttribute('aria-hidden', 'true');
+      lbl.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none';
+      document.body.appendChild(lbl);
+    }
+    let lastAt = 0;
+    function pulseIos(count, gap) {
+      if (!lbl) return;
+      for (let i = 0; i < count; i++) {
+        if (i === 0) { try { lbl.click(); } catch {} }
+        else setTimeout(() => { try { lbl.click(); } catch {} }, i * gap);
+      }
+    }
+    function trigger(androidPat, iosPulses, iosGap, minGap = 45) {
+      const now = performance.now();
+      if (now - lastAt < minGap) return;
+      lastAt = now;
+      try { if (navigator.vibrate && navigator.vibrate(androidPat)) return; } catch {}
+      pulseIos(iosPulses, iosGap);
+    }
+    return {
+      light()  { trigger(45, 1, 0, 40); },
+      medium() { trigger(90, 2, 32, 55); },
+      heavy()  { trigger([120, 45, 180], 3, 40, 80); },
+      iosExtra(pulses = 2, gap = 34) {
+        try { if (navigator.vibrate) return; } catch {}
+        pulseIos(pulses, gap);
+      },
+    };
+  })());
+
+  // Phản hồi rung nhẹ cho mọi nút bấm chính trên trang
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('.btn, .arch-tab, .game-sfx-btn, .spoiler-hit, .g-label, .sys-node, .member, .intro-skip');
+    if (b) HAPTIC.light();
+  }, { passive: true });
   const TEL = (window.__m31Telemetry = {
     t0: performance.now(), maxScroll: 0, eggTaps: 0, qrReveal: false,
     used3d: false, fps3d: 0, tabs: new Set(), clicks: [], err: '', lcp: 0, cls: 0,
@@ -60,21 +103,15 @@
     const skip = $('intro-skip');
     if (skip) skip.addEventListener('click', () => { trackClick('Bỏ qua intro', true); close(); });
 
-    let lastVib = 0;
-    function haptic(pat) {
-      const now = performance.now();
-      if (now - lastVib < 60) return;
-      lastVib = now;
-      try { if (navigator.vibrate) navigator.vibrate(pat); } catch {}
-    }
-
     const POP_WORDS = ['+12% 🔨', 'BỘP! 💥', 'NỨT RỒI!', 'NHANH NỮA!', '+12% ⚡'];
     function tapEgg() {
       if (closed || smashed) return;
       taps++;
       TEL.eggTaps = taps;
       progress = Math.min(1, progress + 0.12);
-      haptic(progress >= 0.7 ? 120 : 90);
+      // Android rung mạnh; iPhone thêm xung Taptic kép sau cú chạm trực tiếp để rõ tay hơn
+      try { if (navigator.vibrate) navigator.vibrate(progress >= 0.7 ? 120 : 90); } catch {}
+      HAPTIC.iosExtra(progress >= 0.7 ? 2 : 1, 32);
       knockSfx(false);
       if (eggHit) {
         eggHit.classList.remove('is-tap');
@@ -139,7 +176,7 @@
         requestAnimationFrame(step);
       } else {
         smashed = true;
-        if (taps > 0) { knockSfx(true); haptic([120, 50, 180]); }
+        if (taps > 0) { knockSfx(true); HAPTIC.heavy(); }
         if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
         splash.classList.add('is-smash');
 
