@@ -3,13 +3,37 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- Crack The Egg intro preloader (loading + búa đập trứng) ---------- */
+  /* ---------- Crack The Egg intro preloader (loading + chạm trứng đập nhanh + búa đập vỡ) ---------- */
   (function runIntro() {
     const splash = $('intro-splash');
     if (!splash) return;
     if (reduce) { splash.remove(); return; }
     const fill = $('intro-fill'), pct = $('intro-pct'), msg = $('intro-msg');
-    let closed = false;
+    const runners = $('intro-runners'), pack = $('runner-pack');
+    const eggHit = $('intro-egg-hit'), tapFx = $('intro-tap-fx'), tapHint = $('intro-tap-hint');
+    let closed = false, smashed = false, progress = 0, taps = 0, lastT = performance.now();
+
+    // Âm thanh gõ trứng nhẹ (chỉ phát khi người dùng chủ động chạm)
+    let actx = null;
+    function knockSfx(big) {
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        if (!actx) actx = new AC();
+        if (actx.state === 'suspended') actx.resume();
+        const t = actx.currentTime;
+        const o = actx.createOscillator(), g = actx.createGain();
+        o.type = big ? 'sawtooth' : 'triangle';
+        o.frequency.setValueAtTime(big ? 220 : 420 + Math.min(260, taps * 28), t);
+        o.frequency.exponentialRampToValueAtTime(big ? 70 : 180, t + (big ? 0.22 : 0.08));
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(big ? 0.16 : 0.12, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + (big ? 0.24 : 0.09));
+        o.connect(g); g.connect(actx.destination);
+        o.start(t); o.stop(t + (big ? 0.26 : 0.1));
+      } catch { /* bỏ qua */ }
+    }
+
     function close() {
       if (closed) return;
       closed = true;
@@ -19,31 +43,63 @@
     const skip = $('intro-skip');
     if (skip) skip.addEventListener('click', close);
 
-    const t0 = performance.now(), loadDur = 2600;
-    const runners = $('intro-runners'), pack = $('runner-pack');
+    const POP_WORDS = ['+12% 🔨', 'BỘP! 💥', 'NỨT RỒI!', 'NHANH NỮA!', '+12% ⚡'];
+    function tapEgg() {
+      if (closed || smashed) return;
+      taps++;
+      progress = Math.min(1, progress + 0.12);
+      knockSfx(false);
+      if (eggHit) {
+        eggHit.classList.remove('is-tap');
+        void eggHit.offsetWidth;
+        eggHit.classList.add('is-tap');
+      }
+      if (tapFx) {
+        const el = document.createElement('span');
+        el.className = 'tap-pop';
+        el.textContent = POP_WORDS[taps % POP_WORDS.length];
+        el.style.setProperty('--dx', ((Math.random() - 0.5) * 60).toFixed(0) + 'px');
+        el.style.setProperty('--rot', ((Math.random() - 0.5) * 20).toFixed(0) + 'deg');
+        tapFx.appendChild(el);
+        setTimeout(() => el.remove(), 580);
+      }
+      if (tapHint) tapHint.textContent = `🔨 Đã gõ ${taps} lần — tiếp tục bấm để đập nhanh!`;
+    }
+    if (eggHit) {
+      eggHit.addEventListener('pointerdown', (e) => { e.preventDefault(); tapEgg(); });
+      eggHit.addEventListener('keydown', (e) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); tapEgg(); } });
+    }
+
+    // Tự động nạp chậm (~5.6 giây) để người dùng có thể bấm tương tác tăng tốc
+    const passiveSpeed = 1 / 5.6;
     function step(t) {
-      if (closed) return;
-      const k = Math.min(1, (t - t0) / loadDur);
-      const eased = k < 0.85 ? (k / 0.85) * 0.92 : 0.92 + ((k - 0.85) / 0.15) * 0.08;
-      const p = Math.round(eased * 100);
+      if (closed || smashed) return;
+      const dt = Math.min(0.08, (t - lastT) / 1000);
+      lastT = t;
+      progress = Math.min(1, progress + dt * passiveSpeed);
+      const p = Math.round(progress * 100);
       if (fill) fill.style.width = p + '%';
       if (pct) pct.textContent = p + '%';
+      splash.classList.toggle('crack-1', p >= 35);
+      splash.classList.toggle('crack-2', p >= 70);
       if (runners && pack) {
         const trackW = Math.max(120, runners.clientWidth - pack.offsetWidth);
-        pack.style.transform = `translate3d(${(eased * trackW).toFixed(1)}px, 0, 0)`;
+        pack.style.transform = `translate3d(${(progress * trackW).toFixed(1)}px, 0, 0)`;
       }
       if (msg) {
-        if (p < 32) msg.textContent = 'Đang nạp M31 Engine…';
-        else if (p < 68) msg.textContent = 'Khởi động AutoCVAT + YOLO26s…';
-        else if (p < 96) msg.textContent = 'Đuổi bắt frame lỗi… 🍄';
+        if (p < 30) msg.textContent = 'Đang nạp M31 Engine…';
+        else if (p < 65) msg.textContent = 'Khởi động AutoCVAT + YOLO26s…';
+        else if (p < 95) msg.textContent = 'Đuổi bắt frame lỗi… 🍄';
         else msg.textContent = 'Sẵn sàng đập trứng! 🔨';
       }
-      if (k < 1) {
+      if (progress < 1) {
         requestAnimationFrame(step);
       } else {
+        smashed = true;
+        if (taps > 0) knockSfx(true);
         if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
         splash.classList.add('is-smash');
-        setTimeout(close, 950);
+        setTimeout(close, 1000);
       }
     }
     requestAnimationFrame(step);

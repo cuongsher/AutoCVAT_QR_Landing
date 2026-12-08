@@ -29,8 +29,51 @@ body { overflow-x: hidden; }
   padding: 5px 14px; font-size: 12.5px; font-weight: 900; letter-spacing: 1px;
   font-family: ui-monospace, Consolas, monospace;
 }
-.intro-art { width: 260px; height: 190px; }
-.intro-svg { width: 100%; height: 100%; overflow: visible; }
+.intro-art {
+  position: relative; width: 260px; height: 190px;
+  cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent;
+}
+.intro-art:active .intro-svg { transform: scale(.96); }
+.intro-svg { width: 100%; height: 100%; overflow: visible; transition: transform .08s ease; }
+.intro-tap-hint {
+  font-size: 12px; font-weight: 800; color: var(--navy);
+  background: var(--yellow-soft); border: 2px solid var(--ink); border-radius: 999px; box-shadow: 2px 2px 0 var(--ink);
+  padding: 4px 12px; animation: hintPulse 1.3s ease-in-out infinite;
+}
+@keyframes hintPulse { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+.intro-splash.is-smash .intro-tap-hint { opacity: 0; transition: opacity .2s; }
+
+/* vết nứt tăng dần theo tiến trình */
+.egg-crack-1, .egg-crack-2 { opacity: 0; transition: opacity .2s; }
+.intro-splash.crack-1 .egg-crack-1 { opacity: 1; }
+.intro-splash.crack-2 .egg-crack-1, .intro-splash.crack-2 .egg-crack-2 { opacity: 1; }
+
+/* hiệu ứng vung búa nhẹ khi người dùng chạm vào trứng */
+.intro-art.is-tap .intro-hammer { animation: hammerTap .22s ease-out; }
+.intro-art.is-tap .egg-top, .intro-art.is-tap .egg-bot { animation: eggTapSquash .2s ease-out; }
+@keyframes hammerTap {
+  0%   { transform: rotate(22deg); }
+  45%  { transform: rotate(-32deg); }
+  100% { transform: rotate(22deg); }
+}
+@keyframes eggTapSquash {
+  0%   { transform: scale(1, 1); }
+  40%  { transform: scale(1.09, .91); }
+  100% { transform: scale(1, 1); }
+}
+
+.intro-tap-fx { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.tap-pop {
+  position: absolute; left: 46%; top: 34%;
+  font-family: ui-monospace, Consolas, monospace; font-size: 13px; font-weight: 900;
+  color: var(--ink); background: var(--yellow); border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink);
+  padding: 1px 6px; white-space: nowrap;
+  animation: tapPopFly .55s cubic-bezier(.15,.85,.3,1) forwards;
+}
+@keyframes tapPopFly {
+  0%   { opacity: 1; transform: translate(-50%, 0) scale(.8) rotate(-4deg); }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx, 0px)), -44px) scale(1.1) rotate(var(--rot, 6deg)); }
+}
 
 /* quả trứng lắc nhẹ khi đang nạp */
 .intro-svg .egg-top, .intro-svg .egg-bot { transform-origin: 118px 114px; animation: eggWobble .65s ease-in-out infinite; }

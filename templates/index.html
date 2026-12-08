@@ -7,7 +7,7 @@
 <meta name="description" content="M31: Auto-Label Correction Estimator (v2.23.0) — Adaptive Parameter Estimation & Unbiased Evaluation Pipeline trên nền tảng AutoCVAT. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=16">
+<link rel="stylesheet" href="/static/landing.css?v=17">
 <script>
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -25,7 +25,8 @@
   <button class="intro-skip" id="intro-skip" type="button">Bỏ qua ⏭</button>
   <div class="intro-stage" id="intro-stage">
     <div class="intro-badge">TEAM A-005 · CRACK THE EGG 2026</div>
-    <div class="intro-art">
+    <div class="intro-art" id="intro-egg-hit" role="button" tabindex="0" title="Bấm liên tục vào quả trứng để nạp nhanh hơn!">
+      <div class="intro-tap-fx" id="intro-tap-fx" aria-hidden="true"></div>
       <svg class="intro-svg" viewBox="0 0 260 190" aria-hidden="true">
         <!-- bóng dưới đất -->
         <ellipse class="egg-shadow" cx="118" cy="166" rx="46" ry="10" fill="rgba(15,23,42,.18)"/>
@@ -43,6 +44,9 @@
           <path d="M118 44 C92 44 74 84 74 114 L92 104 L106 118 L120 102 L134 118 L148 104 L162 114 C162 84 144 44 118 44 Z" fill="#fffbeb" stroke="#000" stroke-width="4" stroke-linejoin="round"/>
           <!-- chấm sao trên vỏ trứng -->
           <polygon points="112,72 115,80 124,80 117,85 119,93 112,88 105,93 107,85 100,80 109,80" fill="#fbbf24" stroke="#000" stroke-width="2" stroke-linejoin="round"/>
+          <!-- vết nứt tăng dần khi bấm -->
+          <path class="egg-crack-1" d="M118 52 L112 66 L121 74" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="egg-crack-2" d="M142 74 L132 84 L138 96 L128 104" fill="none" stroke="#000" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
         </g>
         <!-- mảnh vỡ văng ra -->
         <g class="egg-shards">
@@ -60,6 +64,7 @@
         </g>
       </svg>
     </div>
+    <div class="intro-tap-hint" id="intro-tap-hint">👆 Bấm liên tục vào quả trứng để đập nhanh hơn!</div>
     <div class="intro-bar-wrap">
       <div class="intro-runners" id="intro-runners" aria-hidden="true">
         <!-- Nấm chạy trước, 3 linh vật khung ảnh (Full / Hybrid / Manual) đuổi theo sát nút -->
@@ -505,7 +510,7 @@
   </footer>
 </main>
 
-<script src="/static/landing.js?v=14"></script>
+<script src="/static/landing.js?v=15"></script>
 <script src="/static/arch.js?v=21"></script>
 </body>
 </html>
