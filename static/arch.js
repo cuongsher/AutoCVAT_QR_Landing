@@ -79,6 +79,7 @@
      ================================================================= */
   const tabs = document.querySelectorAll('.arch-tab');
   function openTab(name) {
+    if (window.__m31Telemetry) window.__m31Telemetry.tabs.add(name);
     tabs.forEach((b) => { const on = b.dataset.tab === name; b.classList.toggle('is-active', on); b.setAttribute('aria-selected', on); });
     document.querySelectorAll('.arch-pane').forEach((p) => {
       const on = p.dataset.pane === name; p.hidden = !on; p.classList.toggle('is-active', on);
@@ -690,7 +691,19 @@
           camX += (camTarget - camX) * (1 - Math.exp(-dt * 4.5));
           clampCam();
         } else camX = 0;
-        if (mode3d && three) three.render(t, frameDt); else render(t);
+        if (mode3d && three) {
+          three.render(t, frameDt);
+          // Đo FPS thực tế ngay khi 3D đang render để gửi về telemetry
+          if (window.__m31Telemetry) {
+            window.__m31Telemetry.used3d = true;
+            if (!fps3dStart) { fps3dStart = tn; fps3dFrames = 0; }
+            fps3dFrames++;
+            if (tn - fps3dStart >= 1200) {
+              window.__m31Telemetry.fps3d = Math.round(fps3dFrames * 1000 / (tn - fps3dStart));
+              fps3dStart = tn; fps3dFrames = 0;
+            }
+          }
+        } else render(t);
       }
     }
     function frame() { tick(); requestAnimationFrame(frame); }
@@ -713,7 +726,7 @@
     }
 
     /* ---------- chế độ 3D: runner 3 lối (module riêng, tải khi cần) ---------- */
-    let mode3d = false, view2d = 'chase', three = null, loading3d = false, userPicked = false;
+    let mode3d = false, view2d = 'chase', three = null, loading3d = false, userPicked = false, fps3dStart = 0, fps3dFrames = 0;
     function scr(x, y) { return [sx(x), sy(y)]; }
     function placeLabels() {
       for (const { L, el } of labelEls) {
@@ -738,7 +751,11 @@
         try {
           const mod = await import('/static/runner3d.js?v=11');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
-        } catch (err) { console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D'; log('Không tải được chế độ 3D (cần Internet để tải Three.js). Vẫn xem được bản 2D.'); return; }
+        } catch (err) {
+          console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D';
+          if (window.__m31Telemetry && !window.__m31Telemetry.err) window.__m31Telemetry.err = '3D load fail: ' + (err && err.message || err);
+          log('Không tải được chế độ 3D (cần Internet để tải Three.js). Vẫn xem được bản 2D.'); return;
+        }
         loading3d = false;
       }
       mode3d = on;

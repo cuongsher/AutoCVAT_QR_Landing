@@ -85,6 +85,8 @@
   .cur-sess { font-size: 11px; font-weight: 800; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 7px; }
   .dev-spec { font-size: 10.5px; color: var(--muted-2); font-weight: 700; margin-top: 2px; line-height: 1.3; }
   .dev-perf { font-size: 10.5px; color: #0369a1; font-weight: 800; margin-top: 1px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .dev-ux { font-size: 10.5px; color: #6d28d9; font-weight: 700; margin-top: 1px; line-height: 1.3; }
+  .dev-err { font-size: 10.5px; color: #dc2626; font-weight: 800; margin-top: 1px; line-height: 1.3; }
   .online-box {
     background: #ecfdf5; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink);
     padding: 9px 11px;
@@ -483,7 +485,9 @@
     };
     const fmtDev = (l) => (l.device_name ? `${esc(l.device_name)} <code style="margin-left:4px">${esc(l.device)}</code>` : `<code>${esc(l.device)}</code>`)
       + (l.specs ? `<div class="dev-spec">${esc(l.specs)}</div>` : '')
-      + (l.perf ? `<div class="dev-perf">⚡ ${esc(l.perf)}</div>` : '');
+      + (l.perf ? `<div class="dev-perf">⚡ ${esc(l.perf)}</div>` : '')
+      + (l.ux ? `<div class="dev-ux">👁 ${esc(l.ux)}</div>` : '')
+      + (l.err ? `<div class="dev-err">⚠ ${esc(l.err)}</div>` : '');
     $('log').innerHTML = s.log.length ? s.log.map(l => {
       const extra = l.loc ? esc(l.loc) : esc(l.ua || '—');
       return `<tr><td>${esc(l.t)}</td><td><span class="sess-pill">${fmtSess(l.session)}</span></td><td><span class="tag ${esc(l.result)}">${RESULT[l.result] || esc(l.result)}</span></td><td title="${esc(l.ua || '')}">${fmtDev(l)}</td><td class="ua" title="${esc(l.ua || '')}">${extra}</td></tr>`;
@@ -561,13 +565,13 @@
   }
   $('btn-export-qr').onclick = () => {
     if (!current || !current.log.length) return toast('Chưa có dữ liệu để xuất');
-    downloadCsv('autocvat_qr_scans.csv', ['Thoi_gian', 'Phien', 'Ket_qua', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Khu_vuc_IP', 'User_Agent'],
-      current.log.map(l => [l.t, l.session || 'Phiên #1', l.result, l.device, l.device_name || '', l.specs || '', l.perf || '', l.loc || '', l.ua || '']));
+    downloadCsv('autocvat_qr_scans.csv', ['Thoi_gian', 'Phien', 'Ket_qua', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Hanh_vi', 'Loi_JS', 'Khu_vuc_IP', 'User_Agent'],
+      current.log.map(l => [l.t, l.session || 'Phiên #1', l.result, l.device, l.device_name || '', l.specs || '', l.perf || '', l.ux || '', l.err || '', l.loc || '', l.ua || '']));
   };
   $('btn-export-landing').onclick = () => {
     if (!current || !(current.landing_log || []).length) return toast('Chưa có dữ liệu để xuất');
-    downloadCsv('autocvat_landing_visits.csv', ['Thoi_gian', 'Nguon', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Khu_vuc_IP', 'User_Agent'],
-      current.landing_log.map(l => [l.t, l.source || 'qr', l.device, l.device_name || '', l.specs || '', l.perf || '', l.loc || '', l.ua || '']));
+    downloadCsv('autocvat_landing_visits.csv', ['Thoi_gian', 'Nguon', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Hanh_vi', 'Loi_JS', 'Khu_vuc_IP', 'User_Agent'],
+      current.landing_log.map(l => [l.t, l.source || 'qr', l.device, l.device_name || '', l.specs || '', l.perf || '', l.ux || '', l.err || '', l.loc || '', l.ua || '']));
   };
   $('btn-reset-counter').onclick = async () => {
     if (!confirm('Đặt lại bộ đếm về 0 (giữ nguyên nhật ký lịch sử quét)?\nCác thiết bị trước đó sẽ có thể quét lại ở phiên mới.')) return;

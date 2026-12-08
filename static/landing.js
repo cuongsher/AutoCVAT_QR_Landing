@@ -2,6 +2,13 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const TEL = (window.__m31Telemetry = {
+    t0: performance.now(), maxScroll: 0, eggTaps: 0, qrReveal: false,
+    used3d: false, fps3d: 0, tabs: new Set(), err: '', lcp: 0, cls: 0,
+  });
+  window.addEventListener('error', (e) => {
+    if (!TEL.err && e && e.message) TEL.err = String(e.message).slice(0, 90);
+  });
 
   /* ---------- Crack The Egg intro preloader (loading + chạm trứng đập nhanh + búa đập vỡ) ---------- */
   (function runIntro() {
@@ -47,6 +54,7 @@
     function tapEgg() {
       if (closed || smashed) return;
       taps++;
+      TEL.eggTaps = taps;
       progress = Math.min(1, progress + 0.12);
       knockSfx(false);
       if (eggHit) {
@@ -152,6 +160,7 @@
   function onScroll() {
     const h = document.documentElement;
     const p = h.scrollTop / Math.max(1, h.scrollHeight - h.clientHeight);
+    if (p * 100 > TEL.maxScroll) TEL.maxScroll = Math.round(p * 100);
     $('progress-line').style.width = (p * 100).toFixed(2) + '%';
     topbar.classList.toggle('scrolled', h.scrollTop > 10);
     updateScrollSpy();
@@ -216,6 +225,7 @@
   let revealed = false;
   function setRevealed(on) {
     revealed = on;
+    if (on) TEL.qrReveal = true;
     $('qr-toggle').textContent = on ? '🙈 Ẩn mã QR' : '👁 Hiện mã QR';
     if (on) {
       loadQr();
@@ -415,34 +425,57 @@
     document.addEventListener('click', () => cards.forEach(closeCard));
   })();
 
-  /* ---------- gửi bổ sung thông tin thiết bị + số liệu hiệu năng (RUM) ---------- */
+  /* ---------- gửi bổ sung thông tin thiết bị + hiệu năng (RUM) + hành vi (UX) ---------- */
   (async function sendVisitMeta() {
     try {
       const conn = navigator.connection || {};
+      let refHost = '';
+      if (document.referrer) {
+        try {
+          const u = new URL(document.referrer);
+          if (u.host && u.host !== location.host) refHost = u.host;
+        } catch {}
+      }
       const meta = {
-        sw: screen.width || 0,
-        sh: screen.height || 0,
-        dpr: window.devicePixelRatio || 1,
-        cores: navigator.hardwareConcurrency || 0,
-        mem: navigator.deviceMemory || 0,
-        net: conn.effectiveType || '',
-        rtt: conn.rtt || 0,
-        down: conn.downlink || 0,
-        gpu: '',
-        webgl: '',
-        model: '',
-        platformVersion: '',
-        ttfb: 0,
-        fcp: 0,
-        load: 0,
-        fps: 0,
+        sw: screen.width || 0, sh: screen.height || 0, dpr: window.devicePixelRatio || 1,
+        vw: window.innerWidth || 0, vh: window.innerHeight || 0,
+        cores: navigator.hardwareConcurrency || 0, mem: navigator.deviceMemory || 0,
+        net: conn.effectiveType || '', rtt: conn.rtt || 0, down: conn.downlink || 0,
+        saveData: !!conn.saveData, reducedMotion: !!reduce,
+        lang: navigator.language || '',
+        tz: (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } })(),
+        bat: '', ref: refHost, gpu: '', webgl: '', model: '', platformVersion: '',
+        ttfb: 0, fcp: 0, lcp: 0, cls: 0, load: 0, fps: 0, fps3d: 0,
+        dwell: 0, scroll: 0, eggTaps: 0, qrReveal: false, used3d: false, tabs: '', err: '',
       };
+
+      // Core Web Vitals: LCP & CLS
+      if (typeof PerformanceObserver !== 'undefined') {
+        try {
+          new PerformanceObserver((list) => {
+            const es = list.getEntries();
+            if (es.length) TEL.lcp = Math.round(es[es.length - 1].startTime);
+          }).observe({ type: 'largest-contentful-paint', buffered: true });
+        } catch {}
+        try {
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) if (!e.hadRecentInput) TEL.cls += e.value;
+          }).observe({ type: 'layout-shift', buffered: true });
+        } catch {}
+      }
+
       if (navigator.userAgentData && navigator.userAgentData.getHighEntropyValues) {
         try {
           const hv = await navigator.userAgentData.getHighEntropyValues(['model', 'platformVersion']);
           if (hv.model) meta.model = hv.model;
           if (hv.platformVersion) meta.platformVersion = hv.platformVersion;
-        } catch { /* bỏ qua */ }
+        } catch {}
+      }
+      if (navigator.getBattery) {
+        try {
+          const b = await navigator.getBattery();
+          meta.bat = Math.round(b.level * 100) + '%' + (b.charging ? '⚡' : '');
+        } catch {}
       }
       try {
         const c = document.createElement('canvas');
@@ -453,9 +486,21 @@
           const ext = gl.getExtension('WEBGL_debug_renderer_info');
           if (ext) meta.gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '';
         }
-      } catch { /* bỏ qua */ }
+      } catch {}
 
-      const readTiming = () => {
+      const syncDynamic = () => {
+        meta.vw = window.innerWidth || meta.vw;
+        meta.vh = window.innerHeight || meta.vh;
+        meta.lcp = TEL.lcp || meta.lcp;
+        meta.cls = +(TEL.cls || 0).toFixed(3);
+        meta.fps3d = TEL.fps3d || meta.fps3d;
+        meta.dwell = Math.round((performance.now() - TEL.t0) / 1000);
+        meta.scroll = TEL.maxScroll;
+        meta.eggTaps = TEL.eggTaps;
+        meta.qrReveal = TEL.qrReveal;
+        meta.used3d = TEL.used3d;
+        meta.tabs = [...TEL.tabs].join(',');
+        meta.err = TEL.err;
         try {
           const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
           if (nav) {
@@ -464,31 +509,45 @@
           }
           const fcp = performance.getEntriesByName && performance.getEntriesByName('first-contentful-paint')[0];
           if (fcp) meta.fcp = Math.round(fcp.startTime);
-        } catch { /* bỏ qua */ }
+        } catch {}
       };
-      const post = () => {
-        readTiming();
-        fetch('/api/visit-meta', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(meta),
-          keepalive: true,
-        }).catch(() => {});
-      };
-      post();
 
-      // Đo FPS thực tế trong 1 giây sau khi load xong để gửi bổ sung phục vụ tối ưu hiệu năng
+      const send = (useBeacon) => {
+        syncDynamic();
+        const payload = JSON.stringify(meta);
+        if (useBeacon && navigator.sendBeacon) {
+          navigator.sendBeacon('/api/visit-meta', new Blob([payload], { type: 'application/json' }));
+        } else {
+          fetch('/api/visit-meta', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: payload, keepalive: true,
+          }).catch(() => {});
+        }
+      };
+      send(false);
+
+      // Đo FPS thực tế đầu trang trong ~1s
       setTimeout(() => {
         let frames = 0; const t0 = performance.now();
         function countFps(t) {
           frames++;
           if (t - t0 >= 900) {
             meta.fps = Math.round(frames * 1000 / (t - t0));
-            post();
+            send(false);
           } else requestAnimationFrame(countFps);
         }
         requestAnimationFrame(countFps);
       }, 1400);
-    } catch { /* bỏ qua */ }
+
+      // Gửi cập nhật hành vi + FPS 3D khi người dùng rời tab hoặc đóng trang
+      let lastFlush = 0;
+      const flush = () => {
+        if (performance.now() - lastFlush < 1500) return;
+        lastFlush = performance.now();
+        send(true);
+      };
+      document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+      window.addEventListener('pagehide', flush);
+    } catch {}
   })();
 })();
