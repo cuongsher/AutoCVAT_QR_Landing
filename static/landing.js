@@ -248,11 +248,17 @@
     closed: ['offline', 'Đã đóng'], expired: ['offline', 'Hết giờ'], scanned: ['online', 'Đã quét'],
   };
 
+  const vid = sessionStorage.getItem('acq_vid') || (() => {
+    const v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    try { sessionStorage.setItem('acq_vid', v); } catch {}
+    return v;
+  })();
+
   async function refresh() {
-    if (refreshing) return;
+    if (refreshing || document.hidden) return;
     refreshing = true;
     try {
-      const r = await fetch('/api/status', { cache: 'no-store' });
+      const r = await fetch('/api/status?vid=' + encodeURIComponent(vid), { cache: 'no-store' });
       const s = await r.json();
       offset = s.server_now * 1000 - Date.now();
       apply(s);

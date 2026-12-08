@@ -85,6 +85,17 @@
   .cur-sess { font-size: 11px; font-weight: 800; background: var(--yellow-soft); border: 1.5px solid var(--ink); border-radius: 3px; padding: 2px 7px; }
   .dev-spec { font-size: 10.5px; color: var(--muted-2); font-weight: 700; margin-top: 2px; line-height: 1.3; }
   .dev-perf { font-size: 10.5px; color: #0369a1; font-weight: 800; margin-top: 1px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+  .online-box {
+    background: #ecfdf5; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink);
+    padding: 9px 11px;
+  }
+  .online-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 800; }
+  .online-head b { font-size: 20px; color: #047857; font-variant-numeric: tabular-nums; }
+  .online-list { list-style: none; margin-top: 6px; display: grid; gap: 4px; max-height: 120px; overflow: auto; font-size: 11px; }
+  .online-list li { display: flex; justify-content: space-between; gap: 6px; padding-top: 4px; border-top: 1px dashed #a7f3d0; }
+  .online-list li span:last-child { color: var(--muted-2); white-space: nowrap; }
+  .status-dot.pulse { animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.7), 1px 1px 0 #000; } 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0), 1px 1px 0 #000; } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0), 1px 1px 0 #000; } }
   .log-wrap { max-height: 270px; overflow: auto; }
   .log-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
   .log-actions { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -216,6 +227,14 @@
             </div>
           </div>
 
+          <div class="online-box">
+            <div class="online-head">
+              <span style="display:flex;align-items:center;gap:6px"><span class="status-dot online pulse"></span> Đang xem trực tuyến</span>
+              <b id="k-online">0</b>
+            </div>
+            <ul class="online-list" id="online-list"></ul>
+          </div>
+
           <div class="kpis">
             <div class="kpi"><b id="k-devices">0</b><span>thiết bị vào</span></div>
             <div class="kpi"><b id="k-scans">0</b><span>lượt tính</span></div>
@@ -323,6 +342,13 @@
                 Tải QR Landing Page (SVG)
               </a>
             </div>
+          </div>
+          <div class="online-box">
+            <div class="online-head">
+              <span style="display:flex;align-items:center;gap:6px"><span class="status-dot online pulse"></span> Đang xem trực tuyến</span>
+              <b id="k-online-2">0</b>
+            </div>
+            <ul class="online-list" id="online-list-2"></ul>
           </div>
           <div class="kpi"><b id="k-landing">0</b><span>tổng lượt truy cập / quét QR</span></div>
         </aside>
@@ -433,6 +459,14 @@
     $('k-scans').textContent = s.scan_total;
     $('k-denied').textContent = s.denied_total;
     $('k-remain').textContent = s.limit ? s.remaining : '∞';
+    const onl = s.online_list || [];
+    $('k-online').textContent = s.online_now || 0;
+    $('k-online-2').textContent = s.online_now || 0;
+    const onlHtml = onl.length
+      ? onl.map(o => `<li title="${esc(o.loc)}"><span>${esc(o.device_name)}</span><span>${esc(o.loc.split(' (')[0])}</span></li>`).join('')
+      : '<li style="border:0;color:var(--muted-2)">Chưa có ai đang mở trang.</li>';
+    $('online-list').innerHTML = onlHtml;
+    $('online-list-2').innerHTML = onlHtml;
     $('store-warn').hidden = s.store !== 'tmp';
     offset = s.server_now * 1000 - Date.now();
     $('you').textContent = 'Bạn đang dùng: ' + s.you;

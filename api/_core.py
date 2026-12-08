@@ -43,6 +43,8 @@ TARGET_URL = "https://github.com/basduy05/tool_auto_labeling_cvat.git"
 COOKIE_NAME = "acq_id"
 MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
+ONLINE_KEY = "autocvat_qr:online"
+ONLINE_TTL = 15  # giay: nguoi dung duoc tinh la dang xem truc tuyen
 ROTATE_GRACE = 10  # giay ma cu con dung duoc sau khi tu dong doi
 TEAM_KEY = "autocvat_qr:team"
 PHOTO_KEY = "autocvat_qr:photo:"
@@ -521,6 +523,36 @@ def parse_device_info(headers, client_ip: str = "", client_meta: dict | None = N
     return device_name[:95], loc[:60], specs, perf
 
 
+def _prune_online(raw: dict | None, now: float) -> dict:
+    if not isinstance(raw, dict):
+        return {}
+    return {k: v for k, v in raw.items()
+            if isinstance(v, dict) and now - float(v.get("ts") or 0) <= ONLINE_TTL}
+
+
+def touch_online(vid: str, device_name: str, loc: str, now: float) -> int:
+    try:
+        cur = _prune_online(STORE.get(ONLINE_KEY), now)
+        cur[vid[:24]] = {"ts": now, "dev": device_name, "loc": loc}
+        if len(cur) > 500:
+            cur = dict(sorted(cur.items(), key=lambda kv: kv[1]["ts"])[-400:])
+        STORE.put(ONLINE_KEY, cur)
+        return len(cur)
+    except Exception:
+        return 0
+
+
+def get_online(now: float) -> list[dict]:
+    try:
+        cur = _prune_online(STORE.get(ONLINE_KEY), now)
+        items = sorted(cur.items(), key=lambda kv: kv[1]["ts"], reverse=True)
+        return [{"id": k[:6], "device_name": v.get("dev") or "—",
+                 "loc": v.get("loc") or "—", "ago": max(0, int(now - float(v.get("ts") or now)))}
+                for k, v in items]
+    except Exception:
+        return []
+
+
 # --------------------------------------------------------------- handler ---
 class Handler(BaseHTTPRequestHandler):
     server_version = "AutoCVAT-QR/2.0"
@@ -604,12 +636,29 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/go":
             return self.handle_landing_scan()
         if path == "/api/status":
+            qs = parse_qs(parsed.query)
+            vid = (qs.get("vid") or [""])[0].strip()[:24]
+            dev = self._device()
+            now = time.time()
             with _lock:
                 st = STORE.load()
-            return self._json(public_status(st, self._device()))
+                online_now = 0
+                if vid:
+                    cip = self.client_address[0] if self.client_address else ""
+                    dname, loc, _, _ = parse_device_info(self.headers, cip)
+                    if dev:
+                        prof = (st.get("device_profiles") or {}).get(dev[:6])
+                        if prof and prof.get("device_name"):
+                            dname = prof["device_name"]
+                    online_now = touch_online(vid, dname, loc, now)
+            res = public_status(st, dev)
+            res["online_now"] = online_now
+            return self._json(res)
         if path == "/api/admin/state":
+            now = time.time()
             with _lock:
                 st = STORE.load()
+                online_list = get_online(now)
             if not admin_configured(st):
                 return self._json({"error": "setup", "setup": True}, 401)
             who = check_admin(st, self.headers.get("X-Admin-Key", ""))
@@ -622,6 +671,7 @@ class Handler(BaseHTTPRequestHandler):
                         session_id=st.get("session_id", 1), session_label=st.get("session_label", "Phiên #1"),
                         landing_qr_url=f"{self.base()}/go", landing_scans=st.get("landing_scans", 0),
                         landing_log=st.get("landing_log", [])[-100:][::-1],
+                        online_now=len(online_list), online_list=online_list,
                         you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
             return self._json(data)
         if path.startswith("/s/"):
