@@ -291,7 +291,6 @@
               <div class="log-actions">
                 <button class="btn btn-secondary btn-sm" id="btn-export-qr" title="Tải file CSV số liệu thiết bị & hiệu năng">📥 Xuất CSV</button>
                 <button class="btn btn-secondary btn-sm" id="btn-reset-counter" title="Đặt bộ đếm về 0 và cho phép thiết bị quét lại, vẫn giữ nguyên bảng nhật ký">↺ Reset bộ đếm (giữ lịch sử)</button>
-                <button class="btn btn-danger btn-sm" id="btn-clear-log" title="Chỉ xoá danh sách nhật ký hiển thị">🗑 Xoá lịch sử</button>
               </div>
             </div>
             <div class="log-wrap">
@@ -539,10 +538,6 @@
   $('btn-reset-counter').onclick = async () => {
     if (!confirm('Đặt lại bộ đếm về 0 (giữ nguyên nhật ký lịch sử quét)?\nCác thiết bị trước đó sẽ có thể quét lại ở phiên mới.')) return;
     try { await api('/api/admin/reset', { mode: 'counter' }); await refresh(); toast('Đã đặt lại bộ đếm (lịch sử được giữ nguyên)'); } catch (e) { toast('Lỗi: ' + e.message); }
-  };
-  $('btn-clear-log').onclick = async () => {
-    if (!confirm('Xoá toàn bộ lịch sử nhật ký quét? (Bộ đếm hiện tại không bị thay đổi)')) return;
-    try { await api('/api/admin/reset', { mode: 'log' }); await refresh(); toast('Đã xoá lịch sử quét'); } catch (e) { toast('Lỗi: ' + e.message); }
   };
   $('btn-rotate').onclick = async () => {
     if (!confirm('Tạo mã QR mới? Mã đã in/chia sẻ trước đó sẽ không dùng được nữa.')) return;

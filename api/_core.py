@@ -700,24 +700,18 @@ class Handler(BaseHTTPRequestHandler):
                 except (TypeError, ValueError):
                     return self._json({"error": "Số phút không hợp lệ"}, 400)
             elif action == "reset":
-                mode = body.get("mode")
-                if mode == "counter" or body.get("keep_log") is True:
-                    sid = int(st.get("session_id") or 1) + 1
-                    label = f"Phiên #{sid} · {vn_time(now)[11:16]} (reset)"
-                    st["session_id"] = sid
-                    st["session_label"] = label
-                    st.update(scanners={}, scan_total=0, denied_total=0)
-                    st["log"] = (st["log"] + [{
-                        "t": vn_time(now),
-                        "result": "reset",
-                        "device": "ADMIN",
-                        "session": label,
-                        "ua": "Đặt lại bộ đếm (giữ nguyên lịch sử quét)",
-                    }])[-MAX_LOG:]
-                elif mode == "log":
-                    st["log"] = []
-                else:
-                    st.update(scanners={}, scan_total=0, denied_total=0, log=[])
+                sid = int(st.get("session_id") or 1) + 1
+                label = f"Phiên #{sid} · {vn_time(now)[11:16]} (reset)"
+                st["session_id"] = sid
+                st["session_label"] = label
+                st.update(scanners={}, scan_total=0, denied_total=0)
+                st["log"] = (st["log"] + [{
+                    "t": vn_time(now),
+                    "result": "reset",
+                    "device": "ADMIN",
+                    "session": label,
+                    "ua": "Đặt lại bộ đếm (giữ nguyên lịch sử quét)",
+                }])[-MAX_LOG:]
             elif action == "rotate":
                 st["code"] = secrets.token_urlsafe(6)
                 st["prev_codes"] = []
