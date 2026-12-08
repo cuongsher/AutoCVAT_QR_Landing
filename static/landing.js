@@ -3,47 +3,49 @@
   const $ = (id) => document.getElementById(id);
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  /* ---------- Haptic engine dùng chung (Android vibrate + iOS 17.4+ Taptic đa xung) ---------- */
+  /* ---------- Haptic engine dùng chung (Android vibrate + iOS 17.4+ Taptic 2 công tắc độc lập) ---------- */
   const HAPTIC = (window.__m31Haptic = (() => {
-    const sw = $('ios-haptic-sw');
-    let lbl = null;
-    if (sw) {
-      lbl = document.createElement('label');
-      lbl.setAttribute('for', 'ios-haptic-sw');
-      lbl.setAttribute('aria-hidden', 'true');
-      lbl.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none';
-      document.body.appendChild(lbl);
-    }
+    const mkLbl = (id) => {
+      if (!$(id)) return null;
+      const l = document.createElement('label');
+      l.setAttribute('for', id);
+      l.setAttribute('aria-hidden', 'true');
+      l.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0.001;pointer-events:none;z-index:-1';
+      document.body.appendChild(l);
+      return l;
+    };
+    const lbl1 = mkLbl('ios-haptic-sw');
+    const lbl2 = mkLbl('ios-haptic-sw2');
     let lastAt = 0;
-    function pulseIos(count, gap) {
-      if (!lbl) return;
-      for (let i = 0; i < count; i++) {
-        if (i === 0) { try { lbl.click(); } catch {} }
-        else setTimeout(() => { try { lbl.click(); } catch {} }, i * gap);
-      }
+
+    function fireIos(strong) {
+      try { if (lbl1) lbl1.click(); } catch {}
+      if (strong) { try { if (lbl2) lbl2.click(); } catch {} }
     }
-    function trigger(androidPat, iosPulses, iosGap, minGap = 45) {
+    function trigger(androidPat, strong, minGap = 45) {
       const now = performance.now();
       if (now - lastAt < minGap) return;
       lastAt = now;
       try { if (navigator.vibrate && navigator.vibrate(androidPat)) return; } catch {}
-      pulseIos(iosPulses, iosGap);
+      fireIos(strong);
     }
     return {
-      light()  { trigger(45, 1, 0, 40); },
-      medium() { trigger(90, 2, 32, 55); },
-      heavy()  { trigger([120, 45, 180], 3, 40, 80); },
-      iosExtra(pulses = 2, gap = 34) {
+      light()  { trigger(45, false, 40); },
+      medium() { trigger(90, true, 55); },
+      heavy()  { trigger([120, 45, 180], true, 80); },
+      // Khi người dùng đã chạm trực tiếp vào label của sw1 (màn hình loading), chỉ kích thêm sw2 độc lập để không tự huỷ sw1
+      iosSecond() {
         try { if (navigator.vibrate) return; } catch {}
-        pulseIos(pulses, gap);
+        try { if (lbl2) lbl2.click(); } catch {}
       },
     };
   })());
 
   // Phản hồi rung nhẹ cho mọi nút bấm chính trên trang
   document.addEventListener('click', (e) => {
+    if (e.target.closest('#intro-haptic-layer')) return;
     const b = e.target.closest('.btn, .arch-tab, .game-sfx-btn, .spoiler-hit, .g-label, .sys-node, .member, .intro-skip');
-    if (b) HAPTIC.light();
+    if (b) HAPTIC.medium();
   }, { passive: true });
   const TEL = (window.__m31Telemetry = {
     t0: performance.now(), maxScroll: 0, eggTaps: 0, qrReveal: false,
@@ -109,9 +111,9 @@
       taps++;
       TEL.eggTaps = taps;
       progress = Math.min(1, progress + 0.12);
-      // Android rung mạnh; iPhone thêm xung Taptic kép sau cú chạm trực tiếp để rõ tay hơn
+      // Android rung mạnh; iPhone đã kích sw1 qua label trực tiếp, kích thêm sw2 độc lập để tăng cảm giác rung
       try { if (navigator.vibrate) navigator.vibrate(progress >= 0.7 ? 120 : 90); } catch {}
-      HAPTIC.iosExtra(progress >= 0.7 ? 2 : 1, 32);
+      HAPTIC.iosSecond();
       knockSfx(false);
       if (eggHit) {
         eggHit.classList.remove('is-tap');
