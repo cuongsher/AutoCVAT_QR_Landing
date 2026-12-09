@@ -118,8 +118,11 @@
   .sched-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
 
   .keys { list-style: none; display: grid; gap: 6px; margin-bottom: 10px; }
-  .keys li { display: flex; justify-content: space-between; align-items: center; gap: 8px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13px; font-weight: 800; background: #fff; }
+  .keys li { display: grid; gap: 6px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13px; font-weight: 800; background: #fff; }
   .keys li.me { background: var(--yellow-soft); }
+  .keys .key-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .keys .key-del-box { display: flex; gap: 6px; align-items: center; padding-top: 6px; border-top: 1.5px dashed #cbd5e1; }
+  .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; }
   .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
 
   .tm-list { display: grid; gap: 10px; margin-bottom: 12px; }
@@ -508,11 +511,16 @@
     $('store-warn').hidden = s.store !== 'tmp';
     offset = s.server_now * 1000 - Date.now();
     $('you').textContent = 'Bạn đang dùng: ' + s.you;
-    $('keys').innerHTML = s.keys.map(k => `<li class="${k.label === s.you ? 'me' : ''}"><span>${esc(k.label)}</span>${s.keys.length > 1 ? `<button class="btn btn-danger btn-sm" data-del="${esc(k.id)}">Xoá</button>` : ''}</li>`).join('');
-    $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-      if (!confirm('Xoá admin key này? Người dùng key đó sẽ không vào được trang quản lý nữa.')) return;
-      try { await api('/api/admin/key-delete', { id: b.dataset.del }); await refresh(); toast('Đã xoá key'); } catch (e) { toast('Lỗi: ' + e.message); }
-    });
+    if (!deletingKeyId) {
+      $('keys').innerHTML = s.keys.map(k => `
+        <li class="${k.label === s.you ? 'me' : ''}" data-kid="${esc(k.id)}">
+          <div class="key-top">
+            <span>${esc(k.label)}</span>
+            ${s.keys.length > 1 ? `<button class="btn btn-danger btn-sm" type="button" data-del="${esc(k.id)}" data-label="${esc(k.label)}">Xoá</button>` : ''}
+          </div>
+        </li>`).join('');
+      $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = () => openDelKey(b.dataset.del, b.dataset.label));
+    }
     if (s.team_rev && teamRev && s.team_rev !== teamRev) {
       if (!teamDirty) {
         loadTeam(true);
@@ -726,6 +734,37 @@
   document.querySelectorAll('[data-extend]').forEach(b => b.onclick = () =>
     schedule({ extend_min: Number(b.dataset.extend) }, `Gia hạn thêm ${b.dataset.extend} phút`));
   $('btn-sched-clear').onclick = () => schedule({ clear: true }, 'Đã xoá lịch');
+  let deletingKeyId = null;
+  function openDelKey(id, label) {
+    deletingKeyId = id;
+    $('keys').querySelectorAll('.key-del-box').forEach(x => x.remove());
+    const li = $('keys').querySelector(`li[data-kid="${id}"]`);
+    if (!li) { deletingKeyId = null; return; }
+    const form = document.createElement('form');
+    form.className = 'key-del-box';
+    form.innerHTML = `<input class="input" type="password" autocomplete="off" placeholder="Nhập chính xác key của ${esc(label)} để xác nhận xoá">`
+      + `<button class="btn btn-danger btn-sm" type="submit">Xác nhận xoá</button>`
+      + `<button class="btn btn-secondary btn-sm" type="button">Huỷ</button>`;
+    const inp = form.querySelector('input');
+    form.querySelector('button[type="button"]').onclick = () => { deletingKeyId = null; form.remove(); refresh(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const val = inp.value;
+      if (!val) return toast('Cần nhập chính xác key muốn xoá');
+      try {
+        await api('/api/admin/key-delete', { id, confirm_key: val });
+        deletingKeyId = null;
+        await refresh();
+        toast('Đã xoá key của ' + label);
+      } catch (err) {
+        toast('Lỗi: ' + err.message);
+        inp.focus(); inp.select();
+      }
+    };
+    li.appendChild(form);
+    inp.focus();
+  }
+
   $('key-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const label = $('key-label').value.trim(), k = $('key-new').value;

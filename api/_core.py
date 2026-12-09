@@ -943,6 +943,14 @@ class Handler(BaseHTTPRequestHandler):
                 kid = body.get("id")
                 if len(st["admin_keys"]) <= 1:
                     return self._json({"error": "Phải giữ lại ít nhất 1 admin key"}, 400)
+                target = next((k for k in st["admin_keys"] if k["id"] == kid), None)
+                if not target:
+                    return self._json({"error": "Không tìm thấy admin key này"}, 404)
+                confirm_key = str(body.get("confirm_key") or "")
+                if not confirm_key:
+                    return self._json({"error": "Cần nhập chính xác key muốn xoá để xác nhận"}, 400)
+                if not secrets.compare_digest(hash_key(st, confirm_key), target["hash"]):
+                    return self._json({"error": "Key xác nhận không khớp với key cần xoá"}, 403)
                 st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
             else:
                 return self._json({"error": "unknown action"}, 404)
