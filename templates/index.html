@@ -3,8 +3,8 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>M31: Auto-Label Correction Estimator — Team A-005</title>
-<meta name="description" content="M31: Auto-Label Correction Estimator (v2.23.0) — Adaptive Parameter Estimation & Unbiased Evaluation Pipeline trên nền tảng AutoCVAT. Team A-005 · Crack The Egg 2026.">
+<title>M31: Auto-Label Correction Estimator & ACE Review — Team A-005</title>
+<meta name="description" content="M31: Auto-Label Correction Estimator & ACE Review trong Widget CVAT (main @ 55d4177) — 16 API /m31/ace/*, Canvas SVG liên kết 2 chiều, xóa có kiểm soát & hoàn tác đầy đủ. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
 <link rel="stylesheet" href="/static/landing.css?v=21">
@@ -141,15 +141,15 @@
   <section class="hero">
     <div class="hero-copy">
       <div class="chip-row reveal">
-        <span class="chip"><span class="status-dot online pulse"></span> Data-Centric AI 2026 · 2D Detection</span>
-        <span class="chip">AutoCVAT + M31 <span class="badge-version">v2.23.0</span></span>
+        <span class="chip"><span class="status-dot online pulse"></span> ACE Review trong Widget CVAT · 2D Detection</span>
+        <span class="chip">AutoCVAT + M31 <span class="badge-version">main · 55d4177</span></span>
       </div>
       <h1 class="hero-title">
         <span class="line"><span class="word">M31:</span> <span class="word">Auto-Label</span></span>
         <span class="line"><span class="word hl">Correction</span> <span class="word">Estimator</span></span>
       </h1>
-      <p class="hero-sub reveal">Batch mới vào CVAT: set <b class="mark">Top-3 tham số</b> nào để người gán nhanh nhất?</p>
-      <p class="lead reveal">Không cần ground-truth và không thử mù brute-force, M31 khai phá đặc tính dữ liệu (<b>Data Mining</b>), đối chiếu <b>Hồ sơ điểm yếu mô hình</b> và đề xuất <b>Top-3 cấu hình tham số pre-label</b> (<code>τ_conf, t_keep, t_drop, τ_route</code>) nhằm giảm tối đa công sửa mà không gây Negative Gain — tích hợp khép kín vào AutoCVAT.</p>
+      <p class="hero-sub reveal">ACE Review trực tiếp trong <b class="mark">Widget CVAT</b>: chấm điểm từng box, gợi ý tiếng Việt &amp; xóa/hoàn tác an toàn.</p>
+      <p class="lead reveal">Từ bản CLI cũ (<code>e40ebd5</code>), hệ thống nay nâng cấp lên <b>16 API <code>/m31/ace/*</code></b> kết nối thẳng <b>Widget CVAT 3 mục</b>: đánh giá cả Job hoặc từng ảnh chạy nền, xếp hạng hàng đợi theo rủi ro (<code>effort_score</code> — luôn <code>review</code>, không tự bỏ qua ảnh), chấm điểm box <code>/100</code> kèm bằng chứng, canvas SVG liên kết hai chiều với CVAT, <b>xóa có kiểm soát</b> &amp; <b>hoàn tác đầy đủ</b> bằng digest nội dung và xác minh GET.</p>
       <div class="cta-row reveal">
         <a class="btn btn-primary" href="#qr">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
@@ -161,10 +161,10 @@
         </a>
       </div>
       <div class="stats reveal">
-        <div class="stat"><b><span data-count="4">0</span> trụ cột</b><span>Curator · Mining · Top-K · Pilot</span></div>
-        <div class="stat"><b>Top-<span data-count="3">0</span></b><span>tham số θ thích ứng theo batch</span></div>
-        <div class="stat"><b>K=<span data-count="10">0</span></b><span>cụm K-Means + duyệt mắt không bias</span></div>
-        <div class="stat"><b><span data-count="150">0</span>+</b><span>pytest · 5 thành viên · BDD100K</span></div>
+        <div class="stat"><b><span data-count="16">0</span> API</b><span>/m31/ace/* · chạy nền &amp; resume</span></div>
+        <div class="stat"><b><span data-count="3">0</span> mục</b><span>Pre-label · ACE Review · PAL S2</span></div>
+        <div class="stat"><b><span data-count="235">0</span></b><span>pytest đạt (+24 test ACE API)</span></div>
+        <div class="stat"><b><span data-count="61">0</span> bước</b><span>harness trình duyệt CVAT 2.74.1</span></div>
       </div>
     </div>
 
@@ -228,8 +228,8 @@
 
   <div class="marquee reveal" aria-hidden="true">
     <div class="marquee-track">
-      <span>Unbiased K-Means Curator</span><span>Data Mining ↔ Weakness Profile</span><span>Top-K Parameter Estimator</span><span>LW-Conformal &amp; CRC</span><span>Domain-Shift Batches S1/S2/S3</span><span>Tiered Cross-over Pilot</span><span>2D Object Detection (Pipeline B)</span><span>5-Stage Telemetry</span><span>Zero-GT Guard</span><span>AutoCVAT v2.23.0</span>
-      <span>Unbiased K-Means Curator</span><span>Data Mining ↔ Weakness Profile</span><span>Top-K Parameter Estimator</span><span>LW-Conformal &amp; CRC</span><span>Domain-Shift Batches S1/S2/S3</span><span>Tiered Cross-over Pilot</span><span>2D Object Detection (Pipeline B)</span><span>5-Stage Telemetry</span><span>Zero-GT Guard</span><span>AutoCVAT v2.23.0</span>
+      <span>ACE Review trong Widget CVAT</span><span>16 API /m31/ace/*</span><span>Canvas SVG ↔ CVAT Redux</span><span>Xóa có kiểm soát + Hoàn tác đầy đủ</span><span>Content Digest Conflict Check</span><span>Op Journal 11 pha + Xác minh GET</span><span>Policy 9630a97df923</span><span>Lock v2 &amp; Identity Guard</span><span>235 Pytest · 61 Harness Steps</span><span>AutoCVAT @ 55d4177</span>
+      <span>ACE Review trong Widget CVAT</span><span>16 API /m31/ace/*</span><span>Canvas SVG ↔ CVAT Redux</span><span>Xóa có kiểm soát + Hoàn tác đầy đủ</span><span>Content Digest Conflict Check</span><span>Op Journal 11 pha + Xác minh GET</span><span>Policy 9630a97df923</span><span>Lock v2 &amp; Identity Guard</span><span>235 Pytest · 61 Harness Steps</span><span>AutoCVAT @ 55d4177</span>
     </div>
   </div>
 
@@ -363,24 +363,24 @@
   </ol>
 
   <!-- ================= PROBLEM ================= -->
-  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; 4 trụ cột M31 v2.23</h2>
+  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; Nâng cấp ACE Review (55d4177)</h2>
   <blockquote class="big-quote reveal">
     <span class="q-mark">“</span>
-    Không phải <s>“khóa cứng 1 ngưỡng tĩnh cho mọi lô ảnh”</s> hay <s>“thử mù brute-force từng bước 0.05”</s>, mà là:
-    <b>với một batch dữ liệu 2D mới sắp đưa lên CVAT, set Top-3 tham số pre-label nào để người gán làm nhanh nhất mà không gây Negative Gain?</b>
+    Không chỉ <s>“chạy CLI rời rạc trên file JSONL”</s> hay <s>“so <code>version = 0</code> dễ bỏ lọt xung đột trên CVAT 2.74.1”</s>, mà là:
+    <b>đưa trọn luồng đánh giá ACE vào Widget CVAT với hàng đợi ưu tiên, điểm <code>p_tp</code> từng box, gợi ý tiếng Việt kèm bằng chứng, xóa có kiểm soát và hoàn tác đầy đủ.</b>
   </blockquote>
 
   <div class="pain-grid">
-    <div class="pain-head reveal"><span>Khoảng lệch thực tế</span><span></span><span>4 trụ cột giải pháp M31 v2.23</span></div>
-    <div class="pain-row reveal"><div class="card pain">Khóa cứng 1 ngưỡng tĩnh (v2.22 đẩy 85% ảnh Tune về Manual)</div><div class="arrow">➜</div><div class="card sol">Top-K Parameter Estimator (Surrogate + LW-Conformal/CRC) đề xuất Top-3 bộ tham số θ</div></div>
-    <div class="pain-row reveal"><div class="card pain">Chọn tập Test/Pilot ngẫu nhiên dễ bias, lọc tay 100% không scale 100k ảnh</div><div class="arrow">➜</div><div class="card sol">Unbiased Curator: dHash + Embedding/CLIP + K-Means (K=10) + Human Review Gate</div></div>
-    <div class="pain-row reveal"><div class="card pain">Data Mining rời rạc, không nối vào quyết định chọn tham số cho batch mới</div><div class="arrow">➜</div><div class="card sol">Batch Attribute Mining ↔ Model Weakness Profile + 3 Domain-Shift Batches (S1/S2/S3)</div></div>
-    <div class="pain-row reveal"><div class="card pain">Pilot 90 phiên quá nặng (0% hoàn thành), thiếu số liệu TimeSaved thực tế</div><div class="arrow">➜</div><div class="card sol">Tiered Cross-over Human Pilot: Tầng 1 chạy ngay 10 frame không bias (5 Trái / 5 Phải)</div></div>
+    <div class="pain-head reveal"><span>Bản cũ (e40ebd5) &amp; Rủi ro thực tế</span><span></span><span>Bản mới (55d4177) · ACE Review trong Widget</span></div>
+    <div class="pain-row reveal"><div class="card pain">ACE chỉ chạy CLI (<code>pal_score.py</code>, <code>ace_*.py</code>) trên file S1, tách rời thao tác của annotator</div><div class="arrow">➜</div><div class="card sol"><b>16 API <code>/m31/ace/*</code> + Widget 3 mục</b>: đánh giá cả Job hoặc 1 ảnh chạy nền, dừng/tiếp tục, lưu tại <code>runs/ace_review/&lt;eval_id&gt;/</code></div></div>
+    <div class="pain-row reveal"><div class="card pain">Chưa kiểm lẫn round/checkpoint/run trong S1; ghép box theo chỉ số mảng dễ lệch</div><div class="arrow">➜</div><div class="card sol"><b>Lock v2 (<code>d960481</code>)</b>: siết định danh S1 ↔ CLC ↔ Policy <code>9630a97df923</code>, khóa box <code>(image_id, box_id)</code> &amp; ánh xạ CVAT 1-1 (≤ 1 px)</div></div>
+    <div class="pain-row reveal"><div class="card pain">CVAT 2.74.1 luôn trả <code>version = 0</code>; xóa chỉ gửi <code>{id}</code> bị HTTP 400 và dễ mất dữ liệu</div><div class="arrow">➜</div><div class="card sol"><b>So digest nội dung</b> (shapes/tracks/tags) + gửi <b>shape đầy đủ</b> khi <code>PATCH delete/create</code>, nhật ký 11 pha &amp; xác minh bằng GET</div></div>
+    <div class="pain-row reveal"><div class="card pain">Chỉ có “Thêm BBox”; không có hàng đợi ưu tiên, bằng chứng gợi ý hay hoàn tác khi xóa nhầm</div><div class="arrow">➜</div><div class="card sol"><b>Hàng đợi + Canvas SVG ↔ Redux CVAT</b>, điểm <code>/100</code>, 4+1 gợi ý tiếng Việt, <b>Hoàn tác đầy đủ</b> truy vết ID gốc &amp; xuất CSV/JSONL/MD</div></div>
   </div>
 
   <div class="tips reveal" style="margin-top:16px">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
-    <div><b>Phạm vi khóa v2.23.0 (Pipeline B — 2D Object Detection, BDD100K 10 lớp):</b> Tách bạch khỏi Segmentation (Pipeline A) theo <i>nguyên lý biến thiên ngược chiều</i> (tăng ngưỡng conf giảm FP ở BBox nhưng làm vỡ biên mask ở Segmentation). Hạ tầng <b>SAM 3 FP16 Colab Host v1.3.0</b> đã hoàn thiện kỹ thuật và chủ động đóng băng sang <i>Future Work</i> để dồn lực vào 4 trụ cột cốt lõi.</div>
+    <div><b>Nguyên tắc thiết kế bắt buộc (không đổi thuật toán lõi CLC / policy <code>9630a97df923</code>):</b> <code>effort_score</code> là điểm <b>xếp hạng</b> (<code>effort_validated = false</code>), mọi tuyến (<code>Full-assisted</code> · <code>Hybrid-assisted</code> · <code>Manual</code>) đều có quyết định <code>review</code> — <b>không bao giờ tự bỏ qua ảnh</b>. <code>p_tp</code> ở trạng thái <code>uncalibrated</code>, điểm box = <code>round(p_tp × 100)</code>; trạng thái “Chưa có điểm” luôn kèm lý do và <b>không bao giờ hiện thành 0</b>. Không đọc GT của ảnh chưa gán nhãn hay GT Test khi chạy.</div>
   </div>
 
   <h3 class="sub-title reveal">3 lát cắt Domain-Shift — so sánh thao tác sửa (ops)</h3>
@@ -406,8 +406,8 @@
   </div>
 
   <!-- ================= ARCHITECTURE ================= -->
-  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc mô hình v2.23</h2>
-  <p class="section-lead reveal">Ba góc nhìn về vòng lặp khép kín <b>Data Mining → Top-K Parameter Estimation → Cross-over Human Eval</b>: xem <b>mô phỏng luồng 3 lối</b>, xem <b>kiến trúc tổng thể</b> từ CVAT tới <code>m31_core</code>, và đọc <b>chi tiết từng mô hình &amp; trụ cột v2.23</b> kèm trạng thái nghiệm thu trung thực.</p>
+  <h2 class="section-title reveal" id="arch"><span class="sec-no">03</span> Kiến trúc ACE Review &amp; M31</h2>
+  <p class="section-lead reveal">Ba góc nhìn về hệ thống <b>Widget CVAT ↔ <code>/m31/ace/*</code> ↔ <code>m31_core</code></b> (bản <code>55d4177</code>): xem <b>mô phỏng luồng 3 tuyến review</b>, xem <b>kiến trúc tổng thể</b> (API, service, đồng bộ CVAT, nhật ký xóa/hoàn tác), và đọc <b>chi tiết từng thành phần &amp; kiểm thử</b>.</p>
 
   <div class="arch-tabs reveal" role="tablist" aria-label="Kiến trúc mô hình">
     <button class="arch-tab is-active" role="tab" aria-selected="true" data-tab="flow">🎮 Sơ đồ luồng</button>
@@ -463,41 +463,41 @@
   <div class="arch-pane" data-pane="models" role="tabpanel" hidden>
     <div class="model-filter" id="model-filter"></div>
     <div class="models" id="models"></div>
-    <p class="model-note"><b>Kỷ luật liêm chính khoa học (v2.23.0):</b> Số liệu baseline (T-03, T-13, T-14) đo trên tập Tune/Calib; các hạng mục <b>Top-K Proof (S1/S2/S3)</b>, <b>Cross-over Pilot Tầng 1 (10 frame)</b> và <b>Locked Test 300 ảnh</b> được gắn nhãn rõ là <i>Đang thực thi (Sprint P0–P2)</i> — không điền trước số liệu khi chưa có log JSON chạy thật.</p>
+    <p class="model-note"><b>Kiểm thử &amp; giới hạn minh bạch (tại <code>55d4177</code>):</b> <code>tests/test_ace_review_service.py</code> đạt <b>24/24</b> · toàn bộ <code>tests/</code> đạt <b>235</b> (không phát sinh lỗi mới) · harness trình duyệt CVAT 2.74.1 mock đạt <b>61/61 bước</b> · <code>propagate_bundle.py --check</code> <b>PASS</b>. <i>Chưa nghiệm thu trên CVAT thật</i> luồng xóa/hoàn tác &amp; Redux; prediction mới từ <code>/predict</code> hiện “Chưa có điểm” (thiếu <code>pre_nms_count</code>); API chạy cục bộ tại <code>127.0.0.1</code>.</p>
   </div>
 
   <!-- ================= PLATFORM ================= -->
-  <h2 class="section-title reveal" id="features"><span class="sec-no">04</span> Nền tảng AutoCVAT</h2>
+  <h2 class="section-title reveal" id="features"><span class="sec-no">04</span> Nền tảng AutoCVAT &amp; Widget ACE</h2>
   <div class="grid-3">
     <article class="card feature reveal">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg></div>
-      <h3>Chống lỗi Mixed Content</h3>
-      <p>Proxy qua Service Worker giúp CVAT HTTPS nói chuyện với AI Server <code>127.0.0.1:5000</code>.</p>
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg></div>
+      <h3>Widget CVAT 3 mục</h3>
+      <p>1. Pre-label BBox · <b>2. Đánh giá pre-label &amp; review (ACE)</b> · 3. Xem PAL cũ (S2). Build chuẩn từ <code>web_client/src/*.part</code> qua <code>propagate_bundle.py</code>.</p>
     </article>
     <article class="card feature reveal">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2"/><path d="M12 7v6M8 21l4-8 4 8M6 10l6 1 6-1"/></svg></div>
-      <h3>Skeleton <code>person_vf17</code></h3>
-      <p>YOLO11 Pose 17 khớp, ánh xạ đúng sublabel CVAT kèm cờ <code>outside</code>.</p>
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg></div>
+      <h3>Canvas SVG ↔ CVAT Redux</h3>
+      <p>Vẽ frame &amp; box theo 5 mức ưu tiên; bấm box trên canvas, danh sách hay CVAT đều đồng bộ <code>ACTIVATE_OBJECT</code>, kèm chế độ xem <b>Trước sửa</b>.</p>
     </article>
     <article class="card feature reveal">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></div>
-      <h3>7 vùng Face Landmarks</h3>
-      <p>MediaPipe FaceMesh trích xuất lông mày, mắt, sống mũi, môi — ~15ms trên CPU.</p>
-    </article>
-    <article class="card feature reveal">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg></div>
-      <h3>Smart Label Resolver</h3>
-      <p>Tự khớp tên nhãn không dấu, sai chính tả với nhãn trong project CVAT.</p>
-    </article>
-    <article class="card feature reveal">
-      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.24 12.24a6 6 0 0 0-8.49-8.49L5 10.5V19h8.5z"/><line x1="16" y1="8" x2="2" y2="22"/></svg></div>
-      <h3>Extension Manifest V3</h3>
-      <p>Widget tự nạp lại trên mọi tab CVAT — F5 không mất, bật/tắt bằng một công tắc.</p>
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6M9 6V4h6v2"/></svg></div>
+      <h3>Xóa có kiểm soát &amp; Hoàn tác</h3>
+      <p>Gửi shape đầy đủ qua <code>PATCH ?action=delete|create</code>, so <b>digest nội dung</b> (khắc phục CVAT 2.74.1 trả <code>version = 0</code>), nhật ký 11 pha + xác minh GET.</p>
     </article>
     <article class="card feature reveal">
       <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg></div>
-      <h3>Zero-Reload Injection</h3>
-      <p>Đẩy nhãn thẳng vào bộ nhớ CVAT, hiển thị tức thì không cần tải lại trang.</p>
+      <h3>16 API <code>/m31/ace/*</code> chạy nền</h3>
+      <p>Đánh giá cả Job hoặc 1 ảnh, dừng/tiếp tục (<code>resume</code>), đồng bộ <code>cvat-sync</code>, lưu phiên tại <code>runs/ace_review/&lt;eval_id&gt;/</code> &amp; nhớ phiên trình duyệt.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div>
+      <h3>Lock v2 &amp; Chống Mixed Content</h3>
+      <p>Proxy HTTPS → <code>127.0.0.1:5000</code>; kiểm định danh S1 ↔ CLC ↔ Policy <code>9630a97df923</code> + SHA weights (<code>409</code> nếu lệch), Zero-GT Guard.</p>
+    </article>
+    <article class="card feature reveal">
+      <div class="ico"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg></div>
+      <h3>Báo cáo nhãn &amp; Xuất 5 file</h3>
+      <p>Tách <code>observed_ops</code> thật với <code>widget_actions</code>, cảnh báo bỏ sót toàn ảnh, đối chiếu Calib/Test tổng hợp &amp; xuất CSV / JSONL / Markdown.</p>
     </article>
   </div>
 
@@ -516,12 +516,12 @@
   </div>
 
   <footer class="footer-bar">
-    <span class="badge-version">M31 · v2.23.0</span>
+    <span class="badge-version">M31 · ACE Review (55d4177)</span>
     <span>Team A-005 · Crack The Egg 2026</span>
   </footer>
 </main>
 
 <script src="/static/landing.js?v=27"></script>
-<script src="/static/arch.js?v=23"></script>
+<script src="/static/arch.js?v=24"></script>
 </body>
 </html>
