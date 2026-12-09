@@ -49,7 +49,7 @@
     router: {
       k: 'Trạm 5 · Tách 2 đầu ra (S2)', t: 'Priority (AL) tách bạch Effort (CVAT)',
       items: ['<b>Nhóm chọn ảnh (AL)</b>: <code>difficulty</code>, <code>novelty</code>, <code>relevance</code>, <code>pal_score</code>, <code>priority_level</code> (phân vị 50% / 85% trên Calib).',
-        '<b>Nhóm công sửa (CVAT)</b>: <code>quality_score = 100·mean(p_tp)</code> (0 box → <code>null</code>), <code>expected_fp</code>, <code>effort_proxy</code>.',
+        '<b>Nhóm công sửa (CVAT)</b>: <code>quality_score</code> (= 100·mean <code>p_tp</code>, 0 box → <code>null</code>), <code>expected_fp</code>, <code>effort_proxy</code>.',
         '<code>effort_level</code> chỉ bật khi <b>Spearman ρ ≥ 0.5, p &lt; 0.01</b> so với <code>B_full</code> (Q11). <b>Không bao giờ tự skip ảnh</b>.'],
       o: 'Ra: decision (review / train) + S2 JSON → CVAT & AL Loop',
     },
