@@ -296,6 +296,31 @@ def hash_key(st: dict, key: str) -> str:
     return hashlib.sha256((st["admin_salt"] + key).encode()).hexdigest()
 
 
+def _key_stream(salt: str, kid: str, n: int) -> bytes:
+    out, i = bytearray(), 0
+    while len(out) < n:
+        out.extend(hashlib.sha256(f"{salt}:kv:{kid}:{i}".encode()).digest())
+        i += 1
+    return bytes(out[:n])
+
+
+def seal_key(st: dict, kid: str, plain: str) -> str:
+    raw = plain.encode("utf-8")
+    pad = _key_stream(st["admin_salt"], kid, len(raw))
+    return base64.urlsafe_b64encode(bytes(a ^ b for a, b in zip(raw, pad))).decode("ascii")
+
+
+def unseal_key(st: dict, kid: str, token: str | None) -> str:
+    if not token:
+        return ""
+    try:
+        enc = base64.urlsafe_b64decode(token.encode("ascii"))
+        pad = _key_stream(st["admin_salt"], kid, len(enc))
+        return bytes(a ^ b for a, b in zip(enc, pad)).decode("utf-8")
+    except Exception:
+        return ""
+
+
 def admin_cookie_token(st: dict) -> str:
     return hashlib.sha256((st["admin_salt"] + ":admin_preview").encode()).hexdigest()[:32]
 
@@ -859,6 +884,15 @@ class Handler(BaseHTTPRequestHandler):
             who_info = check_admin_info(st, self.headers.get("X-Admin-Key", ""))
             if not who_info:
                 return self._json({"error": "Sai admin key"}, 401)
+            raw_hdr_key = self.headers.get("X-Admin-Key", "")
+            if who_info.get("id") != "env" and not who_info.get("secret") and raw_hdr_key:
+                with _lock:
+                    st = STORE.load()
+                    for k in st["admin_keys"]:
+                        if k["id"] == who_info["id"] and not k.get("secret"):
+                            k["secret"] = seal_key(st, k["id"], raw_hdr_key)
+                            STORE.save(st)
+                            break
             adm_pres = touch_admin_online(who_info["id"], now)
             is_owner = who_info.get("role") == "owner"
             keys_out = []
@@ -867,7 +901,7 @@ class Handler(BaseHTTPRequestHandler):
                 last = float(pr.get("last") or 0) if pr else 0.0
                 since = float(pr.get("since") or 0) if pr else 0.0
                 is_on = bool(last and (now - last) <= ONLINE_TTL)
-                keys_out.append({
+                item = {
                     "id": k["id"],
                     "label": k["label"],
                     "role": k.get("role", "editor"),
@@ -875,7 +909,10 @@ class Handler(BaseHTTPRequestHandler):
                     "online": is_on,
                     "online_sec": max(0, int(now - since)) if is_on and since else 0,
                     "last_seen": last if last > 0 else None,
-                })
+                }
+                if is_owner:
+                    item["secret"] = unseal_key(st, k["id"], k.get("secret"))
+                keys_out.append(item)
             data = public_status(st)
             data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
                         scan_total=st["scan_total"], denied_total=st["denied_total"],
@@ -924,7 +961,8 @@ class Handler(BaseHTTPRequestHandler):
                 key = str(body.get("key") or "")
                 if len(key) < 6:
                     return self._json({"error": "Admin key cần ít nhất 6 ký tự"}, 400)
-                st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Bá Duy", "hash": hash_key(st, key), "role": "owner"}]
+                kid0 = secrets.token_hex(4)
+                st["admin_keys"] = [{"id": kid0, "label": "Bá Duy", "hash": hash_key(st, key), "role": "owner", "secret": seal_key(st, kid0, key)}]
                 STORE.save(st)
                 append_audit("Bá Duy", "owner", "setup", "Thiết lập admin key đầu tiên (Toàn quyền)")
                 return self._json({"ok": True})
@@ -1055,7 +1093,8 @@ class Handler(BaseHTTPRequestHandler):
                 h = hash_key(st, key)
                 if any(k["hash"] == h for k in st["admin_keys"]):
                     return self._json({"error": "Key này đã tồn tại"}, 409)
-                st["admin_keys"].append({"id": secrets.token_hex(4), "label": label, "hash": h, "role": role})
+                kid_new = secrets.token_hex(4)
+                st["admin_keys"].append({"id": kid_new, "label": label, "hash": h, "role": role, "secret": seal_key(st, kid_new, key)})
                 append_audit(caller["label"], caller["role"], "Thêm key", f"{label} ({'Toàn quyền' if role == 'owner' else 'Chỉ sửa Thành viên'})", now)
             elif action == "key-role":
                 kid = body.get("id")

@@ -128,6 +128,9 @@
   .role-badge.owner { background: #fef08a; }
   .keys .key-meta { display: block; font-size: 11px; font-weight: 700; color: var(--muted-2); }
   .keys .key-meta.is-on { color: #047857; }
+  .keys .key-pass { display: flex; align-items: center; gap: 6px; margin-top: 3px; font-size: 11.5px; font-weight: 700; color: var(--muted); flex-wrap: wrap; }
+  .keys .key-pass code { background: #f1f5f9; border: 1.5px solid var(--ink); border-radius: 3px; padding: 1px 6px; font-size: 11.5px; color: var(--ink); user-select: all; }
+  .keys .key-pass button { padding: 1px 6px; font-size: 10.5px; }
   .keys .key-del-box { display: flex; gap: 6px; align-items: center; padding-top: 6px; border-top: 1.5px dashed #cbd5e1; }
   .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; flex: 1; min-width: 0; }
   .keys .key-del-box button { white-space: nowrap; flex: none; }
@@ -569,7 +572,8 @@
       const h = Math.floor(m / 60), rm = m % 60;
       return rm ? `${h}g ${rm}p` : `${h} giờ`;
     };
-    const keysBusy = deletingKeyId || (document.activeElement && $('keys').contains(document.activeElement));
+    const ae = document.activeElement;
+    const keysBusy = deletingKeyId || (ae && $('keys').contains(ae) && (ae.tagName === 'SELECT' || ae.tagName === 'INPUT'));
     if (!keysBusy) {
       const nowS = s.server_now || (Date.now() / 1000);
       const ownerCount = s.keys.filter(k => k.role === 'owner').length;
@@ -586,6 +590,16 @@
                <option value="editor" ${k.role !== 'owner' ? 'selected' : ''}>✏️ Chỉ sửa Thành viên</option>
              </select>`
           : `<span class="role-badge ${k.role === 'owner' ? 'owner' : ''}">${k.role === 'owner' ? '👑 Toàn quyền' : '✏️ Chỉ sửa Thành viên'}</span>`;
+        const isRev = revealedKeys.has(k.id);
+        const passHtml = isOwner ? (k.secret
+          ? `<div class="key-pass">
+               <span>🔑</span>
+               <code>${isRev ? esc(k.secret) : '••••••••'}</code>
+               <button class="btn btn-secondary btn-sm" type="button" data-eye="${esc(k.id)}">${isRev ? '🙈 Ẩn' : '👁 Xem'}</button>
+               <button class="btn btn-secondary btn-sm" type="button" data-copy="${esc(k.id)}">📋 Copy</button>
+             </div>`
+          : `<div class="key-pass" style="color:var(--muted-2)">🔑 Chưa lưu mật khẩu (sẽ tự lưu khi key này đăng nhập lại)</div>`
+        ) : '';
         return `
         <li class="${k.is_me ? 'me' : ''}" data-kid="${esc(k.id)}">
           <div class="key-top">
@@ -594,6 +608,7 @@
               <div>
                 <span>${esc(k.label)}${k.is_me ? ' <small style="color:var(--blue)">(Bạn)</small>' : ''}</span>
                 <span class="key-meta ${k.online ? 'is-on' : ''}">${esc(stTxt)}</span>
+                ${passHtml}
               </div>
             </div>
             <div class="key-actions">
@@ -603,6 +618,17 @@
           </div>
         </li>`;
       }).join('');
+      $('keys').querySelectorAll('[data-eye]').forEach(b => b.onclick = () => {
+        const id = b.dataset.eye;
+        if (revealedKeys.has(id)) revealedKeys.delete(id); else revealedKeys.add(id);
+        paint(current);
+      });
+      $('keys').querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
+        const item = (current.keys || []).find(x => x.id === b.dataset.copy);
+        if (!item || !item.secret) return;
+        try { await navigator.clipboard.writeText(item.secret); toast('Đã copy mật khẩu của ' + item.label); }
+        catch { toast('Không thể copy tự động — hãy bấm 👁 Xem để copy tay'); }
+      });
       $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = () => openDelKey(b.dataset.del, b.dataset.label, b.dataset.me === '1'));
       $('keys').querySelectorAll('[data-role-id]').forEach(sel => sel.onchange = async () => {
         const id = sel.dataset.roleId, role = sel.value, prev = sel.dataset.prevRole;
@@ -847,6 +873,7 @@
     schedule({ extend_min: Number(b.dataset.extend) }, `Gia hạn thêm ${b.dataset.extend} phút`));
   $('btn-sched-clear').onclick = () => schedule({ clear: true }, 'Đã xoá lịch');
   let deletingKeyId = null;
+  const revealedKeys = new Set();
   function openDelKey(id, label, isMe) {
     deletingKeyId = id;
     $('keys').querySelectorAll('.key-del-box').forEach(x => x.remove());
