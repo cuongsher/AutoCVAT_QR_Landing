@@ -107,6 +107,9 @@ def _default_state() -> dict:
         "landing_scans": 0,
         "landing_log": [],
         "device_profiles": {},   # device_id[:6] -> {device_name, specs}
+        "site_mode": "open",     # open | maintenance | private
+        "site_open_at": None,    # epoch giay; None = khong hen gio tu mo
+        "site_note": "",         # ghi chu tuy chinh khi khoa trang
         "target_url": TARGET_URL,
     }
 
@@ -243,10 +246,22 @@ def phase(st: dict, now: float) -> str:
     return "open"
 
 
+def effective_site_mode(st: dict, now: float) -> str:
+    """Trang thai thuc te cua landing page tai thoi diem now (tu mo khi het dem nguoc)."""
+    mode = st.get("site_mode") or "open"
+    if mode not in ("maintenance", "private"):
+        return "open"
+    open_at = st.get("site_open_at")
+    if open_at and now >= float(open_at):
+        return "open"
+    return mode
+
+
 def public_status(st: dict, device: str | None = None) -> dict:
     now = time.time()
     used = used_count(st)
     limit = st["limit"]
+    s_mode = effective_site_mode(st, now)
     return {
         "state": phase(st, now),
         "enabled": st["enabled"],
@@ -260,6 +275,9 @@ def public_status(st: dict, device: str | None = None) -> dict:
         "scanned": bool(device and st["count_mode"] == "device" and device in st["scanners"]),
         "auto_rotate": st["auto_rotate"],
         "qr_ver": hashlib.sha1(st["code"].encode()).hexdigest()[:8],
+        "site_mode": s_mode,
+        "site_open_at": st.get("site_open_at") if s_mode != "open" else None,
+        "site_locked": s_mode != "open",
     }
 
 
@@ -667,6 +685,32 @@ class Handler(BaseHTTPRequestHandler):
                 except Exception:
                     pass
             try:
+                with _lock:
+                    st_site = STORE.load()
+                now = time.time()
+                eff_mode = effective_site_mode(st_site, now)
+            except Exception:
+                st_site, eff_mode, now = {}, "open", time.time()
+            if eff_mode != "open":
+                is_maint = eff_mode == "maintenance"
+                icon = "🔧" if is_maint else "🔒"
+                badge = "ĐANG BẢO TRÌ" if is_maint else "CHƯA CÔNG KHAI"
+                title = "Hệ thống đang bảo trì" if is_maint else "Dự án chưa được công khai"
+                default_msg = (
+                    "Đội ngũ Team A-005 đang nâng cấp hệ thống. Trang sẽ tự động mở lại ngay khi hoàn tất."
+                    if is_maint else
+                    "Dự án AutoCVAT + M31 đang trong giai đoạn chuẩn bị trước giờ công bố chính thức."
+                )
+                note = _clean_text(st_site.get("site_note"), 220) or default_msg
+                open_at = st_site.get("site_open_at")
+                return self._html(render(
+                    "locked.html",
+                    CLS=eff_mode, ICON=icon, BADGE=badge, TITLE=title,
+                    MSG=html.escape(note),
+                    OPEN_AT=str(float(open_at)) if open_at else "null",
+                    SERVER_NOW=str(now),
+                ), 200, headers=hdrs)
+            try:
                 team = load_team()
             except Exception:  # Redis loi -> van hien trang voi du lieu mac dinh
                 team = [dict(m, photo_ver=None) for m in DEFAULT_TEAM]
@@ -725,6 +769,9 @@ class Handler(BaseHTTPRequestHandler):
                         landing_qr_url=f"{self.base()}/go", landing_scans=st.get("landing_scans", 0),
                         landing_log=st.get("landing_log", [])[-100:][::-1],
                         online_now=len(online_list), online_list=online_list,
+                        site_mode_cfg=st.get("site_mode", "open"),
+                        site_open_at_cfg=st.get("site_open_at"),
+                        site_note=st.get("site_note", ""),
                         you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
             return self._json(data)
         if path.startswith("/s/"):
@@ -802,6 +849,32 @@ class Handler(BaseHTTPRequestHandler):
                         }])[-MAX_LOG:]
                 except (TypeError, ValueError):
                     return self._json({"error": "Số phút không hợp lệ"}, 400)
+            elif action == "site":
+                mode = body.get("site_mode")
+                if mode in ("open", "maintenance", "private"):
+                    st["site_mode"] = mode
+                    if mode == "open":
+                        st["site_open_at"] = None
+                if "site_note" in body:
+                    st["site_note"] = _clean_text(body.get("site_note"), 220)
+                if body.get("clear_timer"):
+                    st["site_open_at"] = None
+                elif "delay_min" in body:
+                    try:
+                        dm = max(0.0, float(body["delay_min"]))
+                        st["site_open_at"] = (now + dm * 60) if dm > 0 else None
+                        if dm > 0 and st.get("site_mode") == "open":
+                            st["site_mode"] = "private"
+                    except (TypeError, ValueError):
+                        return self._json({"error": "Số phút không hợp lệ"}, 400)
+                elif "open_at" in body:
+                    try:
+                        val = body["open_at"]
+                        st["site_open_at"] = float(val) if val else None
+                        if st["site_open_at"] and st.get("site_mode") == "open":
+                            st["site_mode"] = "private"
+                    except (TypeError, ValueError):
+                        return self._json({"error": "Thời gian mở không hợp lệ"}, 400)
             elif action == "reset":
                 sid = int(st.get("session_id") or 1) + 1
                 label = f"Phiên #{sid} · {vn_time(now)[11:16]} (reset)"

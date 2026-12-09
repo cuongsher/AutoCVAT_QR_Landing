@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} — Team A-005 · AutoCVAT + M31</title>
+<link rel="icon" href="/static/logo.png">
+<link rel="stylesheet" href="/static/style.css?v=4">
+<style>
+  .center { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .shell { width: 100%; max-width: 500px; display: grid; gap: 14px; }
+  .lock-card { text-align: center; padding: 24px 20px 22px; position: relative; overflow: hidden; }
+  .lock-stripe {
+    position: absolute; top: 0; left: 0; right: 0; height: 10px;
+    background: repeating-linear-gradient(45deg, var(--yellow) 0 12px, var(--ink) 12px 24px);
+    border-bottom: 2px solid var(--ink);
+  }
+  .lock-badge {
+    display: inline-block; margin-top: 6px; margin-bottom: 14px;
+    font-size: 11.5px; font-weight: 800; letter-spacing: .8px;
+    padding: 3px 10px; border: 2px solid var(--ink); border-radius: 999px; box-shadow: 2px 2px 0 var(--ink);
+    background: var(--yellow-soft); color: var(--ink);
+  }
+  .lock-card.maintenance .lock-badge { background: #fed7aa; }
+  .lock-card.private .lock-badge { background: #ede9fe; }
+  .lock-icon {
+    width: 76px; height: 76px; margin: 0 auto 14px; display: grid; place-items: center;
+    font-size: 36px; background: var(--yellow);
+    border: 2.5px solid var(--ink); border-radius: 50%; box-shadow: 4px 4px 0 var(--ink);
+    animation: bob 2.8s ease-in-out infinite;
+  }
+  .lock-card.maintenance .lock-icon { background: #fed7aa; }
+  .lock-card.private .lock-icon { background: #fef08a; }
+  @keyframes bob { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+  .lock-card h1 { font-size: clamp(21px, 4.5vw, 26px); font-weight: 800; line-height: 1.2; margin-bottom: 8px; }
+  .lock-card p { font-size: 14px; color: var(--muted); line-height: 1.5; max-width: 42ch; margin: 0 auto; }
+
+  .cd-box {
+    margin-top: 18px; padding: 14px 12px;
+    border: 2.5px dashed var(--ink); border-radius: 4px;
+    background: repeating-linear-gradient(45deg, #fffbeb 0 12px, #fef3c7 12px 24px);
+  }
+  .cd-title { font-size: 12.5px; font-weight: 800; color: var(--navy); margin-bottom: 10px; }
+  .countdown { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: nowrap; }
+  .cd { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .cd b {
+    display: block; min-width: 58px; text-align: center;
+    font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1.1;
+    background: var(--navy); color: var(--yellow);
+    border: 2.5px solid var(--ink); border-radius: 4px; box-shadow: 3px 3px 0 var(--ink); padding: 7px 4px;
+  }
+  .cd small { font-size: 11px; color: var(--muted); font-weight: 800; }
+  .cd-sep { font-size: 24px; font-weight: 800; margin-bottom: 20px; }
+  .cd-note { margin-top: 10px; font-size: 12px; color: var(--muted); font-weight: 700; }
+  .wait-pill {
+    margin-top: 16px; display: inline-flex; align-items: center; gap: 7px;
+    font-size: 12px; font-weight: 800; color: var(--muted);
+    background: #f8fafc; border: 2px solid var(--ink); border-radius: 999px; padding: 4px 12px;
+  }
+  .status-dot.pulse { animation: pulse 1.6s ease-out infinite; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.7), 1px 1px 0 #000; } 70% { box-shadow: 0 0 0 7px rgba(16,185,129,0), 1px 1px 0 #000; } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0), 1px 1px 0 #000; } }
+  @media (max-width: 440px) { .cd b { min-width: 48px; font-size: 24px; } .cd-sep { font-size: 20px; } }
+</style>
+</head>
+<body>
+<div class="center">
+  <div class="shell">
+    <header class="header" style="margin-bottom:0">
+      <div class="brand">
+        <img src="/static/logo.png" alt="AutoCVAT logo">
+        <div class="title-group">
+          <span class="title">Team A-005</span>
+          <span class="subtitle">Crack The Egg • 2026</span>
+        </div>
+      </div>
+      <span class="badge-version">M31 · v2.23.0</span>
+    </header>
+
+    <main class="card lock-card {{CLS}}">
+      <div class="lock-stripe" aria-hidden="true"></div>
+      <span class="lock-badge">{{BADGE}}</span>
+      <div class="lock-icon" aria-hidden="true">{{ICON}}</div>
+      <h1>{{TITLE}}</h1>
+      <p>{{MSG}}</p>
+
+      <div class="cd-box" id="cd-box" hidden>
+        <div class="cd-title">⏳ Dự án sẽ tự động công khai sau</div>
+        <div class="countdown">
+          <div class="cd" id="cd-d-wrap" hidden><b id="cd-d">00</b><small>ngày</small></div>
+          <span class="cd-sep" id="cd-d-sep" hidden>:</span>
+          <div class="cd"><b id="cd-h">00</b><small>giờ</small></div>
+          <span class="cd-sep">:</span>
+          <div class="cd"><b id="cd-m">00</b><small>phút</small></div>
+          <span class="cd-sep">:</span>
+          <div class="cd"><b id="cd-s">00</b><small>giây</small></div>
+        </div>
+        <div class="cd-note">Giữ trang này — trình duyệt sẽ tự động mở khi hết giờ đếm ngược.</div>
+      </div>
+
+      <div class="wait-pill">
+        <span class="status-dot online pulse"></span>
+        <span>Đang theo dõi trạng thái mở trang tự động…</span>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+(function () {
+  const $ = (id) => document.getElementById(id);
+  let openAt = {{OPEN_AT}};
+  let offset = ({{SERVER_NOW}}) * 1000 - Date.now();
+  const vid = sessionStorage.getItem('acq_vid') || (() => {
+    const v = Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+    try { sessionStorage.setItem('acq_vid', v); } catch {}
+    return v;
+  })();
+  const pad = (n) => String(Math.max(0, Math.floor(n))).padStart(2, '0');
+
+  function paintCd() {
+    const box = $('cd-box');
+    if (!openAt) { box.hidden = true; return; }
+    box.hidden = false;
+    const left = Math.max(0, Math.ceil(openAt - (Date.now() + offset) / 1000));
+    const d = Math.floor(left / 86400);
+    const h = Math.floor((left % 86400) / 3600);
+    const m = Math.floor((left % 3600) / 60);
+    const s = left % 60;
+    $('cd-d-wrap').hidden = d <= 0;
+    $('cd-d-sep').hidden = d <= 0;
+    $('cd-d').textContent = pad(d);
+    $('cd-h').textContent = pad(h);
+    $('cd-m').textContent = pad(m);
+    $('cd-s').textContent = pad(s);
+    if (left <= 0) poll(true);
+  }
+
+  let busy = false;
+  async function poll(force) {
+    if (busy || (!force && document.hidden)) return;
+    busy = true;
+    try {
+      const r = await fetch('/api/status?vid=' + encodeURIComponent(vid), { cache: 'no-store' });
+      const s = await r.json();
+      offset = s.server_now * 1000 - Date.now();
+      openAt = s.site_open_at;
+      if (!s.site_locked) {
+        location.replace('/');
+        return;
+      }
+      paintCd();
+    } catch {} finally { busy = false; }
+  }
+
+  paintCd();
+  setInterval(paintCd, 500);
+  setInterval(() => poll(false), 4000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); });
+})();
+</script>
+</body>
+</html>

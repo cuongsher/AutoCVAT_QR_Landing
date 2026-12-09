@@ -57,6 +57,7 @@
   .quick .btn-sm { padding: 4px 8px; font-size: 11.5px; }
 
   .seg { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 2px 2px 0 var(--ink); overflow: hidden; }
+  .seg.seg-3 { grid-template-columns: repeat(3, 1fr); }
   .seg label { text-align: center; padding: 5px 6px; font-size: 11.5px; font-weight: 800; cursor: pointer; background: #fff; }
   .seg label + label { border-left: 2px solid var(--ink); }
   .seg input { position: absolute; opacity: 0; pointer-events: none; }
@@ -198,7 +199,7 @@
 
     <div class="admin-tabs" role="tablist">
       <button class="admin-tab is-active" type="button" data-atab="qr">🎛 Điều khiển QR &amp; Nhật ký</button>
-      <button class="admin-tab" type="button" data-atab="landing">📱 QR Landing Page</button>
+      <button class="admin-tab" type="button" data-atab="landing">📱 Landing Page &amp; Khoá truy cập <span id="tab-lock-badge" hidden style="margin-left:4px;background:#fee2e2;border:1.5px solid #000;border-radius:3px;padding:0 5px;font-size:10.5px">ĐANG KHOÁ</span></button>
       <button class="admin-tab" type="button" data-atab="team">👥 Thành viên</button>
       <button class="admin-tab" type="button" data-atab="keys">🔑 Admin key</button>
     </div>
@@ -357,6 +358,34 @@
 
         <main class="stack">
           <div class="card">
+            <div class="card-title">🔒 Khoá truy cập &amp; Đếm ngược công khai Landing Page</div>
+            <div class="sched-now" id="site-now">Đang mở công khai — mọi người đều truy cập được trang giới thiệu.</div>
+            <span class="label">Chế độ hiển thị trang Landing Page</span>
+            <div class="seg seg-3" style="margin-bottom:10px">
+              <label><input type="radio" name="site-mode" value="open"> 🟢 Công khai</label>
+              <label><input type="radio" name="site-mode" value="maintenance"> 🔧 Đang bảo trì</label>
+              <label><input type="radio" name="site-mode" value="private"> 🔒 Chưa công khai</label>
+            </div>
+            <form class="row" id="site-note-form" style="margin-bottom:10px">
+              <input class="input" id="site-note" maxlength="220" placeholder="Ghi chú hiển thị khi khoá trang (để trống = dùng câu mặc định)">
+              <button class="btn btn-secondary btn-sm" type="submit">Lưu ghi chú</button>
+            </form>
+            <span class="label">⏳ Hẹn giờ đếm ngược tự động công khai dự án</span>
+            <form class="row" id="site-time-form">
+              <input class="input" id="site-open-dt" type="datetime-local">
+              <button class="btn btn-primary btn-sm" type="submit">Đặt lịch mở</button>
+            </form>
+            <div class="quick">
+              <button class="btn btn-secondary btn-sm" type="button" data-site-delay="5">Mở sau 5p</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-site-delay="15">Mở sau 15p</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-site-delay="30">Mở sau 30p</button>
+              <button class="btn btn-secondary btn-sm" type="button" data-site-delay="60">Mở sau 1 giờ</button>
+              <button class="btn btn-danger btn-sm" type="button" id="btn-site-clear-timer">Xoá đếm ngược</button>
+              <button class="btn btn-primary btn-sm" type="button" id="btn-site-open-now">🟢 Mở công khai ngay</button>
+            </div>
+          </div>
+
+          <div class="card">
             <div class="log-head">
               <div class="card-title" style="margin:0">📋 Lịch sử truy cập &amp; quét QR Landing Page <small>Tự động lưu thiết bị &amp; hiệu năng thực tế</small></div>
               <button class="btn btn-secondary btn-sm" id="btn-export-landing" title="Tải file CSV số liệu truy cập & hiệu năng">📥 Xuất CSV</button>
@@ -494,6 +523,15 @@
     }).join('') : '<tr><td colspan="5" style="color:var(--muted-2)">Chưa có lượt quét nào.</td></tr>';
     $('landing-qr-url').textContent = s.landing_qr_url || '';
     $('k-landing').textContent = s.landing_scans || 0;
+    const effMode = s.site_mode || 'open';
+    document.querySelectorAll('input[name="site-mode"]').forEach(r => r.checked = r.value === effMode);
+    if (document.activeElement !== $('site-note')) $('site-note').value = s.site_note || '';
+    const lockBadge = $('tab-lock-badge');
+    if (lockBadge) {
+      lockBadge.hidden = !s.site_locked;
+      lockBadge.textContent = effMode === 'maintenance' ? 'BẢO TRÌ' : 'ĐANG KHOÁ';
+    }
+    siteTick();
     const ll = s.landing_log || [];
     $('landing-log').innerHTML = ll.length ? ll.map(l => {
       const isWeb = l.source === 'web';
@@ -603,6 +641,58 @@
     } else { box.classList.add('live'); box.textContent = 'Đang mở · không tự đóng.'; }
   }
   setInterval(schedTick, 500);
+  function siteTick() {
+    if (!current) return;
+    const box = $('site-now'), t = (Date.now() + offset) / 1000;
+    const eff = current.site_mode || 'open', openAt = current.site_open_at;
+    box.className = 'sched-now';
+    if (eff === 'open') {
+      box.classList.add('live');
+      box.textContent = '🟢 Đang mở công khai — mọi người đều truy cập được trang Landing Page.';
+      return;
+    }
+    const label = eff === 'maintenance' ? '🔧 Đang bảo trì' : '🔒 Dự án chưa được công khai';
+    if (openAt && t < openAt) {
+      const left = Math.max(0, Math.ceil(openAt - t));
+      const d = Math.floor(left / 86400);
+      const rest = fmt(left % 86400);
+      box.classList.add('wait');
+      box.innerHTML = `${label} · tự động công khai sau <b>${d ? d + ' ngày ' : ''}${rest}</b>`;
+      if (openAt - t < 0.4) refresh();
+    } else {
+      box.classList.add('over');
+      box.textContent = `${label} — không có hẹn giờ tự mở (chờ admin mở lại).`;
+    }
+  }
+  setInterval(siteTick, 500);
+  async function updateSite(body, msg) {
+    try { await api('/api/admin/site', body); await refresh(); toast(msg); }
+    catch (e) { toast('Lỗi: ' + e.message); refresh(); }
+  }
+  document.querySelectorAll('input[name="site-mode"]').forEach(r => r.addEventListener('change', () => {
+    const names = { open: 'Đã mở công khai Landing Page', maintenance: 'Đã bật chế độ Đang bảo trì', private: 'Đã khoá: Dự án chưa công khai' };
+    updateSite({ site_mode: r.value }, names[r.value] || 'Đã cập nhật');
+  }));
+  $('site-note-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    updateSite({ site_note: $('site-note').value }, 'Đã lưu ghi chú trang khoá');
+  });
+  $('site-time-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const v = $('site-open-dt').value;
+    if (!v) return toast('Hãy chọn ngày giờ muốn mở công khai');
+    const ts = new Date(v).getTime() / 1000;
+    if (isNaN(ts) || ts <= Date.now() / 1000) return toast('Thời gian mở phải nằm ở tương lai');
+    const curMode = (current && current.site_mode !== 'open') ? current.site_mode : 'private';
+    updateSite({ site_mode: curMode, open_at: ts }, 'Đã đặt lịch đếm ngược công khai');
+  });
+  document.querySelectorAll('[data-site-delay]').forEach(b => b.onclick = () => {
+    const m = Number(b.dataset.siteDelay);
+    const curMode = (current && current.site_mode !== 'open') ? current.site_mode : 'private';
+    updateSite({ site_mode: curMode, delay_min: m }, `Đã đặt đếm ngược mở sau ${m} phút`);
+  });
+  $('btn-site-clear-timer').onclick = () => updateSite({ clear_timer: true }, 'Đã xoá đếm ngược');
+  $('btn-site-open-now').onclick = () => updateSite({ site_mode: 'open', clear_timer: true }, 'Đã mở công khai Landing Page');
   async function schedule(body, msg) {
     try { await api('/api/admin/schedule', body); await refresh(); toast(msg); } catch (e) { toast('Lỗi: ' + e.message); }
   }
