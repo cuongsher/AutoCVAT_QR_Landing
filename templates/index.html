@@ -421,13 +421,13 @@
       <canvas id="game-canvas" aria-label="Mô phỏng luồng M31 dạng game đi cảnh"></canvas>
       <div class="game-layer" id="game-layer"></div>
       <div class="ghud ghud-top">
-        <div class="ghud-title">WORLD M31-R2</div>
+        <div class="ghud-title">WORLD PAL · v2.23</div>
         <div class="ghud-stats">
           <div><span>FRAME</span><b id="h-total">0</b></div>
-          <div class="c-full"><span>FULL</span><b id="h-full">0</b></div>
-          <div class="c-hy"><span>HYBRID</span><b id="h-hy">0</b></div>
-          <div class="c-man"><span>MANUAL</span><b id="h-man">0</b></div>
-          <div class="c-coin"><span>OPS TIẾT KIỆM</span><b id="h-saved">0</b></div>
+          <div class="c-full"><span>LOW</span><b id="h-full">0</b></div>
+          <div class="c-hy"><span>MEDIUM</span><b id="h-hy">0</b></div>
+          <div class="c-man"><span>HIGH</span><b id="h-man">0</b></div>
+          <div class="c-coin"><span>CHỌN TRAIN</span><b id="h-saved">0</b></div>
         </div>
       </div>
       <aside class="hud-info" id="h-info" hidden>
@@ -441,9 +441,9 @@
     </div>
     <div class="game-ctrl">
       <div class="hud-btns">
-        <button class="btn btn-primary btn-sm" data-spawn="day">☀️ Frame ban ngày</button>
-        <button class="btn btn-primary btn-sm" data-spawn="hybrid" style="background:#fdba74">🌗 Frame sót vật thể</button>
-        <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ Frame đêm mưa</button>
+        <button class="btn btn-primary btn-sm" data-spawn="day">☀️ Ban ngày (Low)</button>
+        <button class="btn btn-primary btn-sm" data-spawn="hybrid" style="background:#fdba74">🌗 Giao lộ đông (Medium)</button>
+        <button class="btn btn-dark btn-sm" data-spawn="night">🌧️ pedestrian × night (High)</button>
         <button class="btn btn-secondary btn-sm" id="h-auto">⏸ Tự động</button>
         <button class="btn btn-dark btn-sm" id="h-3d">🧊 Xem 3D</button>
         <button class="btn btn-secondary btn-sm" id="h-view" title="Chuyển góc nhìn Bám theo / Toàn cảnh">🗺 Toàn cảnh</button>
@@ -522,6 +522,6 @@
 </main>
 
 <script src="/static/landing.js?v=27"></script>
-<script src="/static/arch.js?v=25"></script>
+<script src="/static/arch.js?v=26"></script>
 </body>
 </html>

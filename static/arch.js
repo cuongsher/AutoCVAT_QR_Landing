@@ -66,11 +66,11 @@
   };
 
   const SCEN = {
-    day: { name: 'Frame ban ngày', color: '#ffffff', film: '#22c55e', boxes: 6, qc: 0, bhat: 1.2, nhat: 14, route: 'full', ai: 2, man: 14 },
-    hybrid: { name: 'Frame sót vật thể', color: '#fff7ed', film: '#f97316', boxes: 9, qc: 2, bhat: 4.8, nhat: 16, route: 'hybrid', ai: 6, man: 16 },
-    night: { name: 'Frame đêm mưa', color: '#1e293b', film: '#ef4444', boxes: 17, qc: 6, bhat: 14.6, nhat: 12, route: 'manual', ai: 26, man: 12 },
+    day: { name: 'Ảnh ban ngày rõ (Priority Low)', color: '#ffffff', film: '#22c55e', boxes: 6, preNms: 42, lius: 0.14, guide: 0.18, pal: 0.16, qual: 92, efp: 0.5, route: 'full' },
+    hybrid: { name: 'Ảnh giao lộ đông (Priority Medium)', color: '#fff7ed', film: '#f97316', boxes: 9, preNms: 31, lius: 0.48, guide: 0.52, pal: 0.49, qual: 74, efp: 2.3, route: 'hybrid' },
+    night: { name: 'Ảnh pedestrian × night (Priority High)', color: '#1e293b', film: '#ef4444', boxes: 12, preNms: 19, lius: 0.67, guide: 0.84, pal: 0.71, qual: 51, efp: 5.9, route: 'manual' },
   };
-  const ROUTE_NAME = { full: 'FULL', hybrid: 'HYBRID', manual: 'MANUAL' };
+  const ROUTE_NAME = { full: 'LOW (Review)', hybrid: 'MEDIUM (Review)', manual: 'HIGH (Train + Review)' };
 
   /* =================================================================
      TAB
@@ -101,9 +101,9 @@
   const STEPS = [{ x: 698, top: G - 44 }, { x: 730, top: G - 56 }, { x: 790, top: G - 102 }]; // gạch bậc thang
   const LANE_END = 1002;
   const BLOCKS = [
-    { id: 'detector', x: 170, y: 228, txt: 'AI' },
-    { id: 'estimator', x: 420, y: 228, txt: 'B̂' },
-    { id: 'conformal', x: 540, y: 228, txt: 'q' },
+    { id: 'detector', x: 170, y: 228, txt: 'Y11' },
+    { id: 'estimator', x: 420, y: 228, txt: 'LIUS' },
+    { id: 'conformal', x: 540, y: 228, txt: 'G' },
   ];
   const GATE_X = 292, ROUTER_X = 650, IN_X = 52, CASTLE_X = 1040;
 
@@ -331,16 +331,16 @@
 
     // ---- nhãn HTML (hỗ trợ tiếng Việt, sắc nét trên điện thoại) ----
     const LABELS = [
-      { id: 'input', x: IN_X, y: G - 52, html: '📥 Ảnh vào<small>Widget · CLI</small>' },
-      { id: 'detector', x: 170, y: 194, html: '① Detector<small>YOLO26s BDD10</small>' },
-      { id: 'guards', x: GATE_X, y: G - 62, html: '② Guards + AutoQC<small>chặn GT · cờ hình học</small>' },
-      { id: 'estimator', x: 420, y: 194, html: '③ Estimator T-13<small>P(TP) · B̂ · N̂</small>' },
-      { id: 'conformal', x: 540, y: 194, html: '④ Conformal<small>q = ' + Q + '</small>' },
-      { id: 'router', x: ROUTER_X, y: G - 70, html: '⑤ Router<small>3 lối + QC</small>', cls: 'dark' },
-      { id: 'full', x: 905, y: G - 118, html: '▲ FULL<small>giữ toàn bộ</small>', cls: 'full' },
-      { id: 'hybrid', x: 880, y: G - 62, html: '◆ HYBRID<small>giữ một phần</small>', cls: 'hy' },
-      { id: 'manual', x: 760, y: G - 4, html: '▼ MANUAL<small>vẽ lại</small>', cls: 'man' },
-      { id: 'cvat', x: CASTLE_X, y: G - 160, html: '🏰 CVAT<small>widget · XML · log</small>' },
+      { id: 'input', x: IN_X, y: G - 52, html: '📥 Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>' },
+      { id: 'detector', x: 170, y: 194, html: '① YOLO11s + Pre-NMS<small>S1 · ViT Embed (S4)</small>' },
+      { id: 'guards', x: GATE_X, y: G - 62, html: '② CLC (3 tham số)<small>p_tp · fallback 20/5</small>' },
+      { id: 'estimator', x: 420, y: 194, html: '③ LIUS &amp; Budget<small>difficulty · r_c, b_c</small>' },
+      { id: 'conformal', x: 540, y: 194, html: '④ GUIDE (d = 0.1)<small>CWIE · RCDI · RCSP</small>' },
+      { id: 'router', x: ROUTER_X, y: G - 70, html: '⑤ Tách 2 đầu ra (S2)<small>pal_score · effort_proxy</small>', cls: 'dark' },
+      { id: 'full', x: 905, y: G - 118, html: '▲ LOW<small>vẫn review · không skip</small>', cls: 'full' },
+      { id: 'hybrid', x: 880, y: G - 62, html: '◆ MEDIUM<small>review theo quality</small>', cls: 'hy' },
+      { id: 'manual', x: 760, y: G - 4, html: '▼ HIGH · TRAIN<small>chọn vào vòng AL</small>', cls: 'man' },
+      { id: 'cvat', x: CASTLE_X, y: G - 160, html: '🏰 CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>' },
     ];
     const labelEls = LABELS.map((L) => {
       const el = document.createElement('div');
@@ -555,40 +555,39 @@
     function spawn(key, focus) {
       if (mode3d && three) { three.spawn(key, focus); return; }
       const s = SCEN[key]; const c = { id: ++seq, key, s, x: IN_X, y: G - 40, dir: 1, q: [], sink: 1, clipY: G - 40 };
-      const upper = +(s.bhat + Q).toFixed(1), lower = Math.max(0, s.bhat - Q).toFixed(1);
       const Q_ = c.q;
       Q_.push({ type: 'rise', dur: 0.5 });
       Q_.push({ type: 'jump', to: IN_X + 30, y1: G, h: 18, dur: 0.45 });
-      Q_.push({ type: 'do', fn: () => { sfx.spawn(); log(`<b>#${c.id}</b> ${s.name} vào dây chuyền…`); } });
-      // ① detector
+      Q_.push({ type: 'do', fn: () => { sfx.spawn(); log(`<b>#${c.id}</b> ${s.name} vào luồng PAL v2.23 (split sạch S3)…`); } });
+      // ① detector + pre-NMS + ViT
       Q_.push({ type: 'walk', to: 170 });
-      Q_.push({ type: 'hit', block: 'detector', fn: () => { sfx.block(); pop(170, 218, `+${s.boxes} box`, '#fde68a'); coinAt(170, 212); log(`<b>#${c.id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp).`); } });
+      Q_.push({ type: 'hit', block: 'detector', fn: () => { sfx.block(); pop(170, 218, `${s.boxes} box · pre-NMS ${s.preNms}`, '#fde68a'); coinAt(170, 212); log(`<b>#${c.id}</b> ① YOLO11s COCO trả <b>${s.boxes} box</b> (tổng <code>pre_nms_count = ${s.preNms}</code>) + Google ViT embedding (S4).`); } });
       // nhảy qua nấm #1
       Q_.push({ type: 'walk', to: 214 });
       Q_.push({ type: 'jump', to: 250, y1: G, h: 24, dur: 0.42 });
-      // ② gate
+      // ② CLC (3 tham số)
       Q_.push({ type: 'walk', to: GATE_X });
-      Q_.push({ type: 'scan', dur: 0.8, fn: () => { sfx.scan(!!s.qc); pop(GATE_X, G - 66, s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); log(`<b>#${c.id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${c.key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); } });
-      // ③ estimator
+      Q_.push({ type: 'scan', dur: 0.8, fn: () => { sfx.scan(s.efp >= 2); pop(GATE_X, G - 66, `qual ${s.qual} · eFP ${s.efp}`, s.efp >= 4 ? '#fecaca' : s.efp >= 2 ? '#fed7aa' : '#bbf7d0'); log(`<b>#${c.id}</b> ② CLC (3 tham số) chấm <code>p_tp</code> từng box → <code>quality_score = ${s.qual}</code>, <code>expected_fp = ${s.efp}</code>.`); } });
+      // ③ LIUS & Class Budget
       Q_.push({ type: 'walk', to: 420 });
-      Q_.push({ type: 'hit', block: 'estimator', fn: () => { sfx.block(); pop(420, 218, `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); coinAt(420, 212); log(`<b>#${c.id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); } });
+      Q_.push({ type: 'hit', block: 'estimator', fn: () => { sfx.block(); pop(420, 218, `LIUS = ${s.lius}`); coinAt(420, 212); log(`<b>#${c.id}</b> ③ LIUS đo độ phân vân ranh giới TP/FP: <b>difficulty = ${s.lius}</b> · Class budget ưu tiên lớp hiếm.`); } });
       // nhảy qua nấm #2
       Q_.push({ type: 'walk', to: 462 });
       Q_.push({ type: 'jump', to: 498, y1: G, h: 24, dur: 0.42 });
-      // ④ conformal
+      // ④ GUIDE (CWIE · RCDI · RCSP)
       Q_.push({ type: 'walk', to: 540 });
-      Q_.push({ type: 'hit', block: 'conformal', fn: () => { sfx.block(); pop(540, 218, `[${lower}, ${upper}]`, '#e9d5ff'); coinAt(540, 212); log(`<b>#${c.id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); } });
-      // ⑤ router
+      Q_.push({ type: 'hit', block: 'conformal', fn: () => { sfx.block(); pop(540, 218, `PAL = ${s.pal}`, '#e9d5ff'); coinAt(540, 212); log(`<b>#${c.id}</b> ④ GUIDE (CWIE · RCDI · RCSP thay K=10) → <code>pal_score = ${s.pal}</code> (0.9·LIUS + 0.02·RCSP + 0.04·(CWIE+RCDI)).`); } });
+      // ⑤ Tách 2 đầu ra S2
       Q_.push({ type: 'walk', to: ROUTER_X - 14 });
       Q_.push({ type: 'route', dur: 0.9, fn: () => {
         sfx.route(s.route);
         pop(ROUTER_X, G - 74, '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
-        const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
-        log(`<b>#${c.id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
+        const why = s.route === 'full' ? `pal_score ${s.pal} < p50 · vẫn review, không skip` : s.route === 'hybrid' ? `pal_score ${s.pal} (p50–p85) · effort_proxy medium` : `pal_score ${s.pal} ≥ p85 · chọn vào vòng AL tiếp theo`;
+        log(`<b>#${c.id}</b> ⑤ Tách 2 đầu ra (S2) → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
       } });
       // tách luồng bằng bậc thang gạch
       if (s.route === 'manual') {
-        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ▼ Đi làn MANUAL dưới đất: xóa trắng pre-label, vẽ mới.`) });
+        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ▼ Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`) });
         Q_.push({ type: 'walk', to: LANE_END + 8 });
       } else {
         Q_.push({ type: 'walk', to: 672 });
@@ -600,7 +599,7 @@
           Q_.push({ type: 'jump', to: STEPS[2].x, y1: STEPS[2].top, h: 22, dur: 0.55 });
           Q_.push({ type: 'jump', to: 848, y1: LANES.full.y, h: 16, dur: 0.48 });
         }
-        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ${s.route === 'full' ? '▲ Leo lên tầng FULL: giữ toàn bộ pre-label' : '◆ Lên tầng HYBRID: giữ box tốt, đánh dấu box cần review'}.`) });
+        Q_.push({ type: 'do', fn: () => log(`<b>#${c.id}</b> ${s.route === 'full' ? '▲ Nhánh LOW: không tự skip — vẫn đưa vào review (quality ' + s.qual + ')' : '◆ Nhánh MEDIUM: review theo quality_score = ' + s.qual + ' & effort_proxy'}.`) });
         Q_.push({ type: 'walk', to: LANE_END + 8 });
       }
       Q_.push({ type: 'enter', fn: () => finish(c) });
@@ -609,21 +608,21 @@
     }
     function coinAt(x, y) { coins.push({ x, y, t0: now() }); }
     function finish(c) {
-      const s = c.s, saved = Math.max(0, s.man - s.ai);
-      const best = s.route === 'manual' ? s.man : s.ai;
-      counts[s.route]++; counts.saved += Math.abs(s.man - s.ai);
+      const s = c.s;
+      counts[s.route]++;
+      if (s.route === 'manual') counts.saved++;
       bumpStat({ full: 'h-full', hybrid: 'h-hy', manual: 'h-man' }[s.route], counts[s.route]);
       bumpStat('h-saved', counts.saved);
+      const badge = s.route === 'manual' ? `TRAIN + REVIEW · PAL ${s.pal}` : `REVIEW · qual ${s.qual}`;
       if (!mode3d) {
         sfx.finish();
         flagUp[s.route] = 0.001;
         const fx = CASTLE_X - 18 + ['full', 'hybrid', 'manual'].indexOf(s.route) * 20;
         sparks.push({ x: fx, y: G - 190, t0: now(), c: LANES[s.route].c1 });
-        pop(CASTLE_X - 30, LANES[s.route].y - 30, `${best} ops thay vì ${Math.max(s.man, s.ai)}`, '#fde68a');
+        pop(CASTLE_X - 30, LANES[s.route].y - 30, badge, '#fde68a');
       }
-      log(`<b>#${c.id}</b> 🏰 Tới CVAT qua lối <b>${ROUTE_NAME[s.route]}</b>: chỉ <b>${best}</b> thao tác (đổ bừa AI / vẽ tay sẽ tốn ${Math.max(s.man, s.ai)}). Tiết kiệm <b>${Math.abs(s.man - s.ai)}</b> ops.`);
-      void saved;
-      return { best, worst: Math.max(s.man, s.ai) };
+      log(`<b>#${c.id}</b> 🏰 Hoàn tất S2 → <b>${ROUTE_NAME[s.route]}</b> · <code>pal_score=${s.pal}</code> · <code>quality_score=${s.qual}</code> · <code>expected_fp=${s.efp}</code>.`);
+      return { badge };
     }
     const now = () => (performance.now() - t0) / 1000;
 
@@ -757,7 +756,7 @@
         if (loading3d) return;
         loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
         try {
-          const mod = await import('/static/runner3d.js?v=11');
+          const mod = await import('/static/runner3d.js?v=12');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) {
           console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D';

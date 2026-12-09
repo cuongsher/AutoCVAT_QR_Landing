@@ -217,9 +217,9 @@ export function createRunner(api) {
     g.fillStyle = '#fde68a'; g.fillRect(0, 0, w, 6); g.fillRect(0, 0, 6, h);
     g.fillStyle = '#b45309'; g.fillRect(w - 6, 0, 6, h); g.fillRect(0, h - 6, w, 6);
     g.fillStyle = '#000'; for (const [a, c] of [[10, 10], [w - 15, 10], [10, h - 15], [w - 15, h - 15]]) g.fillRect(a, c, 5, 5);
-    g.font = '900 34px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 2);
+    g.font = `900 ${txt.length > 3 ? 20 : txt.length > 2 ? 24 : 34}px monospace`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(txt, w / 2, h / 2 + 2);
   }, 64, 64);
-  const BLOCKS = { detector: { x: -34, txt: 'AI' }, estimator: { x: -11, txt: 'B̂' }, conformal: { x: -3, txt: 'q' } };
+  const BLOCKS = { detector: { x: -34, txt: 'Y11' }, estimator: { x: -11, txt: 'LIUS' }, conformal: { x: -3, txt: 'G' } };
   const BLOCK_Y = 3.1;
   for (const id in BLOCKS) {
     const b = BLOCKS[id];
@@ -333,7 +333,7 @@ export function createRunner(api) {
     for (const s of [-1.35, 1.35]) { const p = boxG(0.18, 3.2, 0.18, lam('#334155')); p.position.set(s, 1.6, 0); g.add(p); }
     g.position.copy(f.P); g.lookAt(f.P.clone().sub(new T.Vector3(f.T.x, 0, f.T.z).normalize())); add(g, route);
   }
-  laneSign('full', SIGN_D.full, 'FULL ▲'); laneSign('hybrid', SIGN_D.hybrid, 'HYBRID ◆'); laneSign('manual', SIGN_D.manual, 'MANUAL ▼');
+  laneSign('full', SIGN_D.full, 'LOW ▲'); laneSign('hybrid', SIGN_D.hybrid, 'MEDIUM ◆'); laneSign('manual', SIGN_D.manual, 'HIGH · TRAIN ▼');
   // trạm review trên nhánh Hybrid
   const revF = frameAt('hybrid', MAIN_LEN + 34);
   const review = new T.Group();
@@ -363,16 +363,16 @@ export function createRunner(api) {
 
   /* ---------- nhãn HTML ---------- */
   const LABELS = [
-    ['input', new T.Vector3(-48.5, 2.6, 0), '📥 Ảnh vào<small>Widget · CLI</small>'],
-    ['detector', new T.Vector3(-34, 4.6, 0), '① Detector<small>YOLO26s BDD10</small>'],
-    ['guards', new T.Vector3(-20, 7.6, 0), '② Guards + AutoQC<small>chặn GT · cờ hình học</small>'],
-    ['estimator', new T.Vector3(-11, 4.6, 0), '③ Estimator T-13<small>P(TP) · B̂ · N̂</small>'],
-    ['conformal', new T.Vector3(-3, 4.6, 0), `④ Conformal<small>q = ${Q}</small>`],
-    ['router', new T.Vector3(8.5, 9.4, 0), '⑤ Router<small>3 lối + QC</small>', 'dark'],
-    ['full', frameAt('full', MAIN_LEN + SIGN_D.full).P.clone().add(new T.Vector3(0, 4.5, 0)), '▲ FULL<small>giữ toàn bộ</small>', 'full'],
-    ['hybrid', frameAt('hybrid', MAIN_LEN + SIGN_D.hybrid).P.clone().add(new T.Vector3(0, 4.5, 0)), '◆ HYBRID<small>giữ một phần</small>', 'hy'],
-    ['manual', frameAt('manual', MAIN_LEN + SIGN_D.manual).P.clone().add(new T.Vector3(0, 4.5, 0)), '▼ MANUAL<small>vẽ lại</small>', 'man'],
-    ['cvat', new T.Vector3(67, 14.5, 0), '🏰 CVAT<small>widget · XML · log</small>'],
+    ['input', new T.Vector3(-48.5, 2.6, 0), '📥 Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>'],
+    ['detector', new T.Vector3(-34, 4.6, 0), '① YOLO11s + Pre-NMS<small>S1 · ViT Embed (S4)</small>'],
+    ['guards', new T.Vector3(-20, 7.6, 0), '② CLC (3 tham số)<small>p_tp · fallback 20/5</small>'],
+    ['estimator', new T.Vector3(-11, 4.6, 0), '③ LIUS &amp; Budget<small>difficulty · r_c, b_c</small>'],
+    ['conformal', new T.Vector3(-3, 4.6, 0), '④ GUIDE (d = 0.1)<small>CWIE · RCDI · RCSP</small>'],
+    ['router', new T.Vector3(8.5, 9.4, 0), '⑤ Tách 2 đầu ra (S2)<small>pal_score · effort_proxy</small>', 'dark'],
+    ['full', frameAt('full', MAIN_LEN + SIGN_D.full).P.clone().add(new T.Vector3(0, 4.5, 0)), '▲ LOW<small>vẫn review · không skip</small>', 'full'],
+    ['hybrid', frameAt('hybrid', MAIN_LEN + SIGN_D.hybrid).P.clone().add(new T.Vector3(0, 4.5, 0)), '◆ MEDIUM<small>review theo quality</small>', 'hy'],
+    ['manual', frameAt('manual', MAIN_LEN + SIGN_D.manual).P.clone().add(new T.Vector3(0, 4.5, 0)), '▼ HIGH · TRAIN<small>chọn vào vòng AL</small>', 'man'],
+    ['cvat', new T.Vector3(67, 14.5, 0), '🏰 CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>'],
   ].map(([id, v, html, cls]) => {
     const e = document.createElement('div'); e.className = 'g-label ' + (cls || ''); e.innerHTML = html; e.dataset.id = id;
     e.addEventListener('click', (ev) => { ev.stopPropagation(); api.showInfo(id); });
@@ -406,27 +406,26 @@ export function createRunner(api) {
   const xOf = (x) => x - START.x; // khoảng cách dọc đường chính
   function spawn(key, wantFocus) {
     const s = SCEN[key], id = api.onSpawn();
-    const upper = +(s.bhat + Q).toFixed(1), lower = Math.max(0, s.bhat - Q).toFixed(1);
     const b = { id, key, s, sDist: 0, v: 9, rise: 0, jump: null, slow: 0, boost: 0, stop: 0, fired: {}, mesh: makeBot(s), route: s.route, len: ROUTE[s.route].getLength() };
     const ev = [
-      [xOf(-36.2), () => jumpTo(b, 'detector', () => { sfx.block(); pop(new T.Vector3(-34, 4.2, 0), `+${s.boxes} box`, '#fde68a'); burst(-34, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ① YOLO26s BDD10 trả <b>${s.boxes} box</b> (conf ≥ 0.25, 10 lớp) — mỗi vòng vàng là một box.`); })],
-      [xOf(-21.5), () => { sfx.scan(!!s.qc); b.slow = 0.8; b.scanning = 0.8; pop(new T.Vector3(-20, 5, 0), s.qc ? `⚠ ${s.qc} cờ QC` : '✓ sạch', s.qc ? '#fecaca' : '#bbf7d0'); api.log(`<b>#${id}</b> ② Guards: không có GT ✓ · AutoQC: <b>${s.qc}</b> box bị cờ${key === 'night' ? ' · metadata đêm/mưa → cấm Full' : ''}.`); }],
-      [xOf(-13.2), () => jumpTo(b, 'estimator', () => { sfx.block(); pop(new T.Vector3(-11, 4.2, 0), `B̂ = ${s.bhat} · N̂ = ${s.nhat}`); burst(-11, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ③ linear_cpu: B̂ = <b>${s.bhat}</b> edit-units, N̂ = <b>${s.nhat}</b> đối tượng.`); })],
-      [xOf(-5.2), () => jumpTo(b, 'conformal', () => { sfx.block(); pop(new T.Vector3(-3, 4.2, 0), `[${lower}, ${upper}]`, '#e9d5ff'); burst(-3, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ④ Conformal 90%: B̂ ± ${Q} → <b>[${lower}, ${upper}]</b>; so với N̂ = ${s.nhat}.`); })],
+      [xOf(-36.2), () => jumpTo(b, 'detector', () => { sfx.block(); pop(new T.Vector3(-34, 4.2, 0), `${s.boxes} box · pre-NMS ${s.preNms}`, '#fde68a'); burst(-34, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ① YOLO11s COCO trả <b>${s.boxes} box</b> (tổng <code>pre_nms_count = ${s.preNms}</code>) + Google ViT embedding (S4).`); })],
+      [xOf(-21.5), () => { sfx.scan(s.efp >= 2); b.slow = 0.8; b.scanning = 0.8; pop(new T.Vector3(-20, 5, 0), `qual ${s.qual} · eFP ${s.efp}`, s.efp >= 4 ? '#fecaca' : s.efp >= 2 ? '#fed7aa' : '#bbf7d0'); api.log(`<b>#${id}</b> ② CLC (3 tham số) chấm <code>p_tp</code> từng box → <code>quality_score = ${s.qual}</code>, <code>expected_fp = ${s.efp}</code>.`); }],
+      [xOf(-13.2), () => jumpTo(b, 'estimator', () => { sfx.block(); pop(new T.Vector3(-11, 4.2, 0), `LIUS = ${s.lius}`); burst(-11, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ③ LIUS đo độ phân vân ranh giới TP/FP: <b>difficulty = ${s.lius}</b> · Class budget ưu tiên lớp hiếm.`); })],
+      [xOf(-5.2), () => jumpTo(b, 'conformal', () => { sfx.block(); pop(new T.Vector3(-3, 4.2, 0), `PAL = ${s.pal}`, '#e9d5ff'); burst(-3, BLOCK_Y + 0.8, 0); api.log(`<b>#${id}</b> ④ GUIDE (CWIE · RCDI · RCSP thay K=10) → <code>pal_score = ${s.pal}</code> (0.9·LIUS + 0.02·RCSP + 0.04·(CWIE+RCDI)).`); })],
       [xOf(7), () => {
         sfx.route(s.route);
         b.stop = 0.8; b.routing = 0.8;
         pop(new T.Vector3(8.5, 6.2, 0), '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
-        const why = s.route === 'full' ? `B_upper ${upper} ≤ N̂ ${s.nhat}, không cờ` : s.route === 'hybrid' ? `${s.qc} box cần review, phần còn lại giữ` : `B_upper ${upper} > N̂ ${s.nhat} + metadata xấu`;
-        api.log(`<b>#${id}</b> ⑤ Router → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
+        const why = s.route === 'full' ? `pal_score ${s.pal} < p50 · vẫn review, không skip` : s.route === 'hybrid' ? `pal_score ${s.pal} (p50–p85) · effort_proxy medium` : `pal_score ${s.pal} ≥ p85 · chọn vào vòng AL tiếp theo`;
+        api.log(`<b>#${id}</b> ⑤ Tách 2 đầu ra (S2) → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
       }],
     ];
     for (const x of BOOSTS) ev.push([xOf(x) - 0.5, () => { sfx.boost(); b.boost = 0.9; burst(x, 0.6, 0); }]);
     for (const mo of MAIN_OBS) ev.push([xOf(mo.x) - 2.2, () => { hopOver(b, mo.obs); }]);
-    if (s.route === 'full') ev.push([MAIN_LEN + 24, () => { sfx.boost(); pop(frameAt('full', MAIN_LEN + 24).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Giữ toàn bộ pre-label', '#bbf7d0'); api.log(`<b>#${id}</b> ▲ Lối FULL: leo dốc lên làn cao tốc độ — giữ hết box, chỉ QC nhanh.`); b.boost = 1.2; }]);
-    if (s.route === 'hybrid') ev.push([MAIN_LEN + 33, () => { sfx.scan(true); b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 4.3, 0)), `Review ${s.qc} box`, '#fed7aa'); api.log(`<b>#${id}</b> ◆ Lối HYBRID: giữ box tốt, đánh dấu <b>${s.qc}</b> box cần xem lại (raw vẫn lưu).`); }]);
+    if (s.route === 'full') ev.push([MAIN_LEN + 24, () => { sfx.boost(); pop(frameAt('full', MAIN_LEN + 24).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Review · không skip', '#bbf7d0'); api.log(`<b>#${id}</b> ▲ Nhánh LOW: không tự skip — vẫn đưa vào review (quality_score = ${s.qual}).`); b.boost = 1.2; }]);
+    if (s.route === 'hybrid') ev.push([MAIN_LEN + 33, () => { sfx.scan(true); b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 4.3, 0)), `Review · eFP ${s.efp}`, '#fed7aa'); api.log(`<b>#${id}</b> ◆ Nhánh MEDIUM: review ưu tiên theo quality_score = ${s.qual} &amp; effort_proxy.`); }]);
     if (s.route === 'manual') {
-      ev.push([MAIN_LEN + 14, () => { pop(frameAt('manual', MAIN_LEN + 14).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Xóa trắng · vẽ mới', '#fecaca'); api.log(`<b>#${id}</b> ▼ Lối MANUAL: đổ dốc xuống bậc gạch — xóa trắng pre-label, vẽ tay nhanh hơn sửa.`); }]);
+      ev.push([MAIN_LEN + 14, () => { pop(frameAt('manual', MAIN_LEN + 14).P.clone().add(new T.Vector3(0, 2.5, 0)), 'Chọn Train (+250 AL)', '#fecaca'); api.log(`<b>#${id}</b> ▼ Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`); }]);
       ev.push([MAN_OBS.s - 2.2, () => { hopOver(b, MAN_OBS.obs); }]);
     }
     b.events = ev.sort((a, c) => a[0] - c[0]);
@@ -502,7 +501,7 @@ export function createRunner(api) {
         flags[b.route].up = 0.001;
         fireworks(new T.Vector3(67 + 2.5, groundY + 33, flags[b.route].z), COL[b.route]);
         const end = frameAt(b.route, b.len).P;
-        pop(end.clone().add(new T.Vector3(-1, 3.4, 0)), `${res.best} ops thay vì ${res.worst}`, '#fde68a');
+        pop(end.clone().add(new T.Vector3(-1, 3.4, 0)), res.badge, '#fde68a');
       }
     }
     for (let i = bots.length - 1; i >= 0; i--) if (bots[i].done) { scene.remove(bots[i].mesh); if (focus === bots[i]) focus = null; bots.splice(i, 1); }
