@@ -125,7 +125,8 @@
   .keys .key-meta { display: block; font-size: 11px; font-weight: 700; color: var(--muted-2); }
   .keys .key-meta.is-on { color: #047857; }
   .keys .key-del-box { display: flex; gap: 6px; align-items: center; padding-top: 6px; border-top: 1.5px dashed #cbd5e1; }
-  .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; }
+  .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; flex: 1; min-width: 0; }
+  .keys .key-del-box button { white-space: nowrap; flex: none; }
   .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
 
   .tm-list { display: grid; gap: 10px; margin-bottom: 12px; }
@@ -764,15 +765,18 @@
   function openDelKey(id, label) {
     deletingKeyId = id;
     $('keys').querySelectorAll('.key-del-box').forEach(x => x.remove());
+    $('keys').querySelectorAll('[data-del]').forEach(b => b.hidden = false);
     const li = $('keys').querySelector(`li[data-kid="${id}"]`);
     if (!li) { deletingKeyId = null; return; }
+    const topBtn = li.querySelector('[data-del]');
+    if (topBtn) topBtn.hidden = true;
     const form = document.createElement('form');
     form.className = 'key-del-box';
     form.innerHTML = `<input class="input" type="password" autocomplete="off" placeholder="Nhập chính xác key của ${esc(label)} để xác nhận xoá">`
       + `<button class="btn btn-danger btn-sm" type="submit">Xác nhận xoá</button>`
       + `<button class="btn btn-secondary btn-sm" type="button">Huỷ</button>`;
     const inp = form.querySelector('input');
-    form.querySelector('button[type="button"]').onclick = () => { deletingKeyId = null; form.remove(); refresh(); };
+    form.querySelector('button[type="button"]').onclick = () => { deletingKeyId = null; form.remove(); if (topBtn) topBtn.hidden = false; refresh(); };
     form.onsubmit = async (e) => {
       e.preventDefault();
       const val = inp.value;
