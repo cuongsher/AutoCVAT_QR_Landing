@@ -451,8 +451,9 @@
       R(b.x - 7.5, y - 7.5, 15, 2, '#fde68a'); R(b.x - 7.5, y - 7.5, 2, 15, '#fde68a');
       R(b.x + 5.5, y - 7.5, 2, 15, '#b45309'); R(b.x - 7.5, y + 5.5, 15, 2, '#b45309');
       for (const [dx, dy] of [[-5.5, -5.5], [4, -5.5], [-5.5, 4], [4, 4]]) R(b.x + dx, y + dy, 1.5, 1.5, '#000');
-      ctx.fillStyle = '#000'; ctx.font = `900 ${Math.max(8, 9 * scale)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(b.txt, sx(b.x), sy(y + 0.5)); ctx.textBaseline = 'alphabetic';
+      const fs = (b.txt.length > 3 ? 5.6 : b.txt.length > 2 ? 6.8 : 9) * scale;
+      ctx.fillStyle = '#000'; ctx.font = `900 ${Math.max(6, fs)}px ui-monospace,monospace`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(b.txt, sx(b.x), sy(y + 0.5), 13.5 * scale); ctx.textBaseline = 'alphabetic';
     }
     function gate(t) {
       const x = GATE_X;
@@ -581,7 +582,7 @@
       Q_.push({ type: 'walk', to: ROUTER_X - 14 });
       Q_.push({ type: 'route', dur: 0.9, fn: () => {
         sfx.route(s.route);
-        pop(ROUTER_X, G - 74, '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
+        pop(ROUTER_X, G - 108, '→ ' + ROUTE_NAME[s.route], { full: '#bbf7d0', hybrid: '#fed7aa', manual: '#fecaca' }[s.route]);
         const why = s.route === 'full' ? `pal_score ${s.pal} < p50 · vẫn review, không skip` : s.route === 'hybrid' ? `pal_score ${s.pal} (p50–p85) · effort_proxy medium` : `pal_score ${s.pal} ≥ p85 · chọn vào vòng AL tiếp theo`;
         log(`<b>#${c.id}</b> ⑤ Tách 2 đầu ra (S2) → <b>${ROUTE_NAME[s.route]}</b> (${why}).`);
       } });
@@ -756,7 +757,7 @@
         if (loading3d) return;
         loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
         try {
-          const mod = await import('/static/runner3d.js?v=12');
+          const mod = await import('/static/runner3d.js?v=13');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) {
           console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D';

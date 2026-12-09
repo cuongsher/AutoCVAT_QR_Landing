@@ -574,17 +574,31 @@ export function createRunner(api) {
 
     renderer.render(scene, camera);
 
-    // nhãn
-    for (const L of LABELS) place(L.e, L.v, view === 'chase' ? 68 : 400);
-    for (const p of pops) place(p.e, p.v, 400);
+    // nhãn: khi nhân vật tiến gần trạm thì phóng rõ & đậm, xa thì thu nhỏ & mờ nhẹ cho thoáng mắt
+    const botPos = (focus && !focus.done) ? focus.mesh.position : null;
+    for (const L of LABELS) {
+      let sc = 1, op = 1;
+      if (botPos) {
+        const bd = botPos.distanceTo(L.v);
+        const k = Math.max(0, Math.min(1, 1 - (bd - 11) / 20));
+        if (view === 'chase') { sc = 0.74 + 0.26 * k; op = 0.36 + 0.64 * k; }
+        else { sc = 0.84 + 0.16 * k; op = 0.62 + 0.38 * k; }
+      } else if (view === 'chase') {
+        sc = 0.82; op = 0.55;
+      }
+      place(L.e, L.v, view === 'chase' ? 68 : 400, sc, op);
+    }
+    for (const p of pops) place(p.e, p.v, 400, 1, 1);
   }
-  function place(e, v, maxD) {
+  function place(e, v, maxD, sc = 1, op = 1) {
     tmp.copy(v).project(camera);
     const d = camera.position.distanceTo(v);
     if (tmp.z > 1 || d > maxD) { e.style.display = 'none'; return; }
     e.style.display = '';
     const px = ((tmp.x + 1) * 0.5 * cssW).toFixed(1), py = ((1 - tmp.y) * 0.5 * cssH).toFixed(1);
-    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)`;
+    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%) scale(${sc.toFixed(3)})`;
+    e.style.opacity = op.toFixed(2);
+    e.style.zIndex = sc > 0.92 ? '12' : '4';
   }
 
   // bấm chọn trạm (không tính kéo xoay)
