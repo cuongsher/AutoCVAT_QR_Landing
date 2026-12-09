@@ -45,6 +45,7 @@ ADMIN_COOKIE = "acq_adm"
 MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
 ONLINE_KEY = "autocvat_qr:online"
+ADMIN_ONLINE_KEY = "autocvat_qr:admin_online"
 ONLINE_TTL = 15  # giay: nguoi dung duoc tinh la dang xem truc tuyen
 ROTATE_GRACE = 10  # giay ma cu con dung duoc sau khi tu dong doi
 TEAM_KEY = "autocvat_qr:team"
@@ -305,16 +306,49 @@ def admin_configured(st: dict) -> bool:
 
 def check_admin(st: dict, key: str) -> str | None:
     """Tra ve ten (label) cua key neu hop le, nguoc lai None."""
+    info = check_admin_info(st, key)
+    return info["label"] if info else None
+
+
+def check_admin_info(st: dict, key: str) -> dict | None:
+    """Tra ve {id, label, hash} cua key neu hop le, nguoc lai None."""
     if not key:
         return None
     env_key = os.environ.get("ADMIN_KEY")
     if env_key and secrets.compare_digest(key, env_key):
-        return "ADMIN_KEY (env)"
+        return {"id": "env", "label": "ADMIN_KEY (env)", "hash": ""}
     h = hash_key(st, key)
     for k in st["admin_keys"]:
         if secrets.compare_digest(h, k["hash"]):
-            return k["label"]
+            return k
     return None
+
+
+def touch_admin_online(kid: str, now: float) -> dict:
+    try:
+        cur = STORE.get(ADMIN_ONLINE_KEY)
+        if not isinstance(cur, dict):
+            cur = {}
+        prev = cur.get(kid) if isinstance(cur.get(kid), dict) else None
+        if prev and (now - float(prev.get("last") or 0)) <= ONLINE_TTL:
+            since = float(prev.get("since") or now)
+        else:
+            since = now
+        cur[kid] = {"since": since, "last": now}
+        STORE.put(ADMIN_ONLINE_KEY, cur)
+        return cur
+    except Exception:
+        return {}
+
+
+def mark_admin_offline(kid: str, now: float) -> None:
+    try:
+        cur = STORE.get(ADMIN_ONLINE_KEY)
+        if isinstance(cur, dict) and kid in cur and isinstance(cur[kid], dict):
+            cur[kid]["last"] = now - ONLINE_TTL - 1
+            STORE.put(ADMIN_ONLINE_KEY, cur)
+    except Exception:
+        pass
 
 
 def load_team() -> list[dict]:
@@ -788,9 +822,24 @@ class Handler(BaseHTTPRequestHandler):
                 t_rev = team_rev(load_team())
             if not admin_configured(st):
                 return self._json({"error": "setup", "setup": True}, 401)
-            who = check_admin(st, self.headers.get("X-Admin-Key", ""))
-            if not who:
+            who_info = check_admin_info(st, self.headers.get("X-Admin-Key", ""))
+            if not who_info:
                 return self._json({"error": "Sai admin key"}, 401)
+            adm_pres = touch_admin_online(who_info["id"], now)
+            keys_out = []
+            for k in st["admin_keys"]:
+                pr = adm_pres.get(k["id"]) if isinstance(adm_pres.get(k["id"]), dict) else None
+                last = float(pr.get("last") or 0) if pr else 0.0
+                since = float(pr.get("since") or 0) if pr else 0.0
+                is_on = bool(last and (now - last) <= ONLINE_TTL)
+                keys_out.append({
+                    "id": k["id"],
+                    "label": k["label"],
+                    "is_me": k["id"] == who_info["id"],
+                    "online": is_on,
+                    "online_sec": max(0, int(now - since)) if is_on and since else 0,
+                    "last_seen": last if last > 0 else None,
+                })
             data = public_status(st)
             data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
                         scan_total=st["scan_total"], denied_total=st["denied_total"],
@@ -803,7 +852,7 @@ class Handler(BaseHTTPRequestHandler):
                         site_mode_cfg=st.get("site_mode", "open"),
                         site_open_at_cfg=st.get("site_open_at"),
                         site_note=st.get("site_note", ""),
-                        you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
+                        you=who_info["label"], you_id=who_info["id"], keys=keys_out)
             adm_hdr = {"Set-Cookie": f"{ADMIN_COOKIE}={admin_cookie_token(st)}; Max-Age=43200; Path=/; HttpOnly; SameSite=Lax"}
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", adm_hdr)
         if path.startswith("/s/"):
@@ -818,6 +867,11 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/visit-meta":
             return self.handle_visit_meta()
         if path == "/api/admin/logout":
+            with _lock:
+                st_l = STORE.load()
+                who_l = check_admin_info(st_l, self.headers.get("X-Admin-Key", ""))
+                if who_l:
+                    mark_admin_offline(who_l["id"], time.time())
             clr = {"Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"}
             return self._send(200, b'{"ok":true}', "application/json; charset=utf-8", clr)
         if not path.startswith("/api/admin/"):
@@ -835,7 +889,8 @@ class Handler(BaseHTTPRequestHandler):
                 st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": hash_key(st, key)}]
                 STORE.save(st)
                 return self._json({"ok": True})
-            if not check_admin(st, self.headers.get("X-Admin-Key", "")):
+            caller = check_admin_info(st, self.headers.get("X-Admin-Key", ""))
+            if not caller:
                 return self._json({"error": "Sai admin key"}, 401)
 
             now = time.time()
@@ -946,12 +1001,18 @@ class Handler(BaseHTTPRequestHandler):
                 target = next((k for k in st["admin_keys"] if k["id"] == kid), None)
                 if not target:
                     return self._json({"error": "Không tìm thấy admin key này"}, 404)
+                if caller["id"] != target["id"]:
+                    return self._json({"error": "Chỉ người đang đăng nhập bằng key này mới được phép xoá"}, 403)
                 confirm_key = str(body.get("confirm_key") or "")
                 if not confirm_key:
                     return self._json({"error": "Cần nhập chính xác key muốn xoá để xác nhận"}, 400)
                 if not secrets.compare_digest(hash_key(st, confirm_key), target["hash"]):
                     return self._json({"error": "Key xác nhận không khớp với key cần xoá"}, 403)
                 st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
+                mark_admin_offline(kid, now)
+                STORE.save(st)
+                clr = {"Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"}
+                return self._send(200, json.dumps({"ok": True, "logged_out": True}, ensure_ascii=False).encode(), "application/json; charset=utf-8", clr)
             else:
                 return self._json({"error": "unknown action"}, 404)
             STORE.save(st)

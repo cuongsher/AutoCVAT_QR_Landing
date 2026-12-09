@@ -121,6 +121,9 @@
   .keys li { display: grid; gap: 6px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13px; font-weight: 800; background: #fff; }
   .keys li.me { background: var(--yellow-soft); }
   .keys .key-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .keys .key-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .keys .key-meta { display: block; font-size: 11px; font-weight: 700; color: var(--muted-2); }
+  .keys .key-meta.is-on { color: #047857; }
   .keys .key-del-box { display: flex; gap: 6px; align-items: center; padding-top: 6px; border-top: 1.5px dashed #cbd5e1; }
   .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; }
   .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
@@ -511,14 +514,36 @@
     $('store-warn').hidden = s.store !== 'tmp';
     offset = s.server_now * 1000 - Date.now();
     $('you').textContent = 'Bạn đang dùng: ' + s.you;
+    const fmtAgo = (sec) => {
+      sec = Math.max(0, Math.floor(sec));
+      if (sec < 60) return `${sec} giây`;
+      const m = Math.floor(sec / 60);
+      if (m < 60) return `${m} phút`;
+      const h = Math.floor(m / 60), rm = m % 60;
+      return rm ? `${h}g ${rm}p` : `${h} giờ`;
+    };
     if (!deletingKeyId) {
-      $('keys').innerHTML = s.keys.map(k => `
-        <li class="${k.label === s.you ? 'me' : ''}" data-kid="${esc(k.id)}">
+      const nowS = s.server_now || (Date.now() / 1000);
+      $('keys').innerHTML = s.keys.map(k => {
+        const dotCls = k.online ? 'online pulse' : 'offline';
+        const stTxt = k.online
+          ? `Đang online · ${fmtAgo(k.online_sec || 0)}`
+          : (k.last_seen ? `Offline · ${fmtAgo(nowS - k.last_seen)} trước` : 'Offline · chưa đăng nhập');
+        const canDel = k.is_me && s.keys.length > 1;
+        return `
+        <li class="${k.is_me ? 'me' : ''}" data-kid="${esc(k.id)}">
           <div class="key-top">
-            <span>${esc(k.label)}</span>
-            ${s.keys.length > 1 ? `<button class="btn btn-danger btn-sm" type="button" data-del="${esc(k.id)}" data-label="${esc(k.label)}">Xoá</button>` : ''}
+            <div class="key-info">
+              <span class="status-dot ${dotCls}" title="${k.online ? 'Đang online' : 'Offline'}"></span>
+              <div>
+                <span>${esc(k.label)}${k.is_me ? ' <small style="color:var(--blue)">(Bạn)</small>' : ''}</span>
+                <span class="key-meta ${k.online ? 'is-on' : ''}">${esc(stTxt)}</span>
+              </div>
+            </div>
+            ${canDel ? `<button class="btn btn-danger btn-sm" type="button" data-del="${esc(k.id)}" data-label="${esc(k.label)}">Xoá key của tôi</button>` : ''}
           </div>
-        </li>`).join('');
+        </li>`;
+      }).join('');
       $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = () => openDelKey(b.dataset.del, b.dataset.label));
     }
     if (s.team_rev && teamRev && s.team_rev !== teamRev) {
@@ -583,8 +608,9 @@
     paint(await api('/api/admin/state')); showPanel(true); toast('Đã tạo admin key');
   });
   function logout() {
+    const oldKey = key;
     key = ''; sessionStorage.removeItem(KEY_STORE);
-    fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    fetch('/api/admin/logout', { method: 'POST', headers: oldKey ? { 'X-Admin-Key': oldKey } : {} }).catch(() => {});
     showPanel(false);
   }
 
@@ -754,8 +780,9 @@
       try {
         await api('/api/admin/key-delete', { id, confirm_key: val });
         deletingKeyId = null;
-        await refresh();
-        toast('Đã xoá key của ' + label);
+        key = ''; sessionStorage.removeItem(KEY_STORE);
+        showPanel(false);
+        toast('Đã xoá key của ' + label + ' và đăng xuất');
       } catch (err) {
         toast('Lỗi: ' + err.message);
         inp.focus(); inp.select();
