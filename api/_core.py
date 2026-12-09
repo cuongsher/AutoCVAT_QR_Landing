@@ -910,7 +910,7 @@ class Handler(BaseHTTPRequestHandler):
                     "online_sec": max(0, int(now - since)) if is_on and since else 0,
                     "last_seen": last if last > 0 else None,
                 }
-                if is_owner:
+                if k["id"] == who_info["id"]:
                     item["secret"] = unseal_key(st, k["id"], k.get("secret"))
                 keys_out.append(item)
             data = public_status(st)
@@ -1126,13 +1126,15 @@ class Handler(BaseHTTPRequestHandler):
                     owners = [k for k in st["admin_keys"] if k.get("role") == "owner"]
                     if len(owners) <= 1:
                         return self._json({"error": "Phải giữ lại ít nhất 1 key Toàn quyền"}, 400)
-                if not is_owner:
-                    confirm_key = str(body.get("confirm_key") or "")
-                    if not confirm_key:
-                        return self._json({"error": "Cần nhập key xác nhận để xoá"}, 400)
-                    ch = hash_key(st, confirm_key)
-                    if not secrets.compare_digest(ch, target["hash"]):
-                        return self._json({"error": "Key xác nhận không đúng"}, 403)
+                confirm_key = str(body.get("confirm_key") or "")
+                if not confirm_key:
+                    return self._json({"error": "Cần nhập mật khẩu của bạn để xác nhận xoá"}, 400)
+                if caller.get("id") == "env":
+                    ok_match = secrets.compare_digest(confirm_key, os.environ.get("ADMIN_KEY", ""))
+                else:
+                    ok_match = bool(caller.get("hash")) and secrets.compare_digest(hash_key(st, confirm_key), caller["hash"])
+                if not ok_match:
+                    return self._json({"error": "Mật khẩu xác nhận không đúng"}, 403)
                 st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
                 mark_admin_offline(kid, now)
                 append_audit(caller["label"], caller["role"], "Xoá key", f"Đã xoá key: {target['label']}", now)
