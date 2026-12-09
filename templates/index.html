@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>M31 × AutoCVAT v2.23 — Portable Active Learning (PAL) — Team A-005</title>
+<title>M31: Auto-Label Correction Estimator — Team A-005</title>
 <meta name="description" content="M31 × AutoCVAT v2.23 bám sát paper PAL (CVPR 2026, arXiv:2605.10349): tách bạch ưu tiên chọn ảnh (difficulty · novelty · relevance · pal_score) và chất lượng/công sửa pre-label (quality_score · effort_proxy), chống lộ dữ liệu theo nhóm video. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
@@ -146,9 +146,9 @@
       </div>
       <h1 class="hero-title">
         <span class="line"><span class="word">M31:</span> <span class="word">Auto-Label</span></span>
-        <span class="line"><span class="word hl">Quality &amp; PAL</span> <span class="word">v2.23</span></span>
+        <span class="line"><span class="word hl">Correction</span> <span class="word">Estimator</span></span>
       </h1>
-      <p class="hero-sub reveal">Tách bạch 2 câu hỏi: <b class="mark">Ảnh nào đáng học (PAL)?</b> và <b class="mark">Ảnh nào tốn công sửa?</b></p>
+      <p class="hero-sub reveal">2 câu hỏi: <b class="mark">Ảnh nào đáng học (PAL)?</b> và <b class="mark">Ảnh nào tốn công sửa?</b></p>
       <p class="lead reveal">Bám sát paper <b>PAL — Portable Active Learning for Object Detection</b> (CVPR 2026, <code>arXiv:2605.10349</code>), M31 v2.23 chỉ dùng đầu ra inference (<code>box, conf, pre_nms_count</code>) và <b>ViT embedding</b> để xuất 3 chỉ số <b>difficulty · novelty · relevance</b> → <code>pal_score / priority_level</code> cho chọn ảnh train, tách biệt hoàn toàn với <code>quality_score / expected_fp / effort_proxy</code> đánh giá công sửa trong CVAT — trên tập dữ liệu chia theo nhóm video chống lộ dữ liệu.</p>
       <div class="cta-row reveal">
         <a class="btn btn-primary" href="#qr">
