@@ -1126,13 +1126,13 @@ class Handler(BaseHTTPRequestHandler):
                     owners = [k for k in st["admin_keys"] if k.get("role") == "owner"]
                     if len(owners) <= 1:
                         return self._json({"error": "Phải giữ lại ít nhất 1 key Toàn quyền"}, 400)
-                confirm_key = str(body.get("confirm_key") or "")
-                if not confirm_key:
-                    return self._json({"error": "Cần nhập key xác nhận để xoá"}, 400)
-                ch = hash_key(st, confirm_key)
-                ok_match = secrets.compare_digest(ch, target["hash"]) or (is_owner and caller.get("hash") and secrets.compare_digest(ch, caller["hash"]))
-                if not ok_match:
-                    return self._json({"error": "Key xác nhận không đúng"}, 403)
+                if not is_owner:
+                    confirm_key = str(body.get("confirm_key") or "")
+                    if not confirm_key:
+                        return self._json({"error": "Cần nhập key xác nhận để xoá"}, 400)
+                    ch = hash_key(st, confirm_key)
+                    if not secrets.compare_digest(ch, target["hash"]):
+                        return self._json({"error": "Key xác nhận không đúng"}, 403)
                 st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
                 mark_admin_offline(kid, now)
                 append_audit(caller["label"], caller["role"], "Xoá key", f"Đã xoá key: {target['label']}", now)

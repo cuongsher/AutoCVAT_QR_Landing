@@ -882,22 +882,16 @@
     if (!li) { deletingKeyId = null; return; }
     const topBtn = li.querySelector('[data-del]');
     if (topBtn) topBtn.hidden = true;
-    const ph = isMe
-      ? `Nhập chính xác key của ${esc(label)} để xác nhận xoá`
-      : `Nhập key của bạn (hoặc key của ${esc(label)}) để xác nhận xoá`;
     const form = document.createElement('form');
     form.className = 'key-del-box';
-    form.innerHTML = `<input class="input" type="password" autocomplete="off" placeholder="${ph}">`
+    form.innerHTML = `<span style="flex:1;font-size:12.5px;color:var(--red)">Chắc chắn xoá key <b>${esc(label)}</b>${isMe ? ' (bạn sẽ bị đăng xuất)' : ''}?</span>`
       + `<button class="btn btn-danger btn-sm" type="submit">Xác nhận xoá</button>`
       + `<button class="btn btn-secondary btn-sm" type="button">Huỷ</button>`;
-    const inp = form.querySelector('input');
     form.querySelector('button[type="button"]').onclick = () => { deletingKeyId = null; form.remove(); if (topBtn) topBtn.hidden = false; refresh(); };
     form.onsubmit = async (e) => {
       e.preventDefault();
-      const val = inp.value;
-      if (!val) return toast('Cần nhập key xác nhận để xoá');
       try {
-        const res = await api('/api/admin/key-delete', { id, confirm_key: val });
+        const res = await api('/api/admin/key-delete', { id });
         deletingKeyId = null;
         if (res.logged_out) {
           key = ''; sessionStorage.removeItem(KEY_STORE);
@@ -909,11 +903,9 @@
         }
       } catch (err) {
         toast('Lỗi: ' + err.message);
-        inp.focus(); inp.select();
       }
     };
     li.appendChild(form);
-    inp.focus();
   }
 
   $('key-form').addEventListener('submit', async (e) => {
