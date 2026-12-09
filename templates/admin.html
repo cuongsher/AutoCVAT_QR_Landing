@@ -404,7 +404,14 @@
     <!-- TAB 2: TEAM -->
     <div class="admin-pane" data-apane="team" hidden>
       <div class="card" id="team-card">
-        <div class="card-title">👥 Thành viên trên landing page <small>Rê chuột vào thẻ thành viên sẽ hiện các thông tin này</small></div>
+        <div class="card-title">👥 Thành viên trên landing page <small>Tự động đồng bộ theo thời gian thực · chống ghi đè khi nhiều người cùng sửa</small></div>
+        <div class="tips" id="tm-conflict" hidden style="margin-bottom:10px;background:#fef3c7;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <span>⚠️ <b>Người khác vừa cập nhật danh sách thành viên!</b> Tải bản mới nhất để tránh ghi đè dữ liệu của họ.</span>
+          <div style="display:flex;gap:6px">
+            <button class="btn btn-primary btn-sm" id="tm-reload" type="button">↻ Tải bản mới nhất</button>
+            <button class="btn btn-danger btn-sm" id="tm-force" type="button">Vẫn ghi đè bằng bản của tôi</button>
+          </div>
+        </div>
         <div class="tm-list" id="tm-list"><div style="color:var(--muted-2)">Đang tải…</div></div>
         <div class="tm-actions">
           <button class="btn btn-secondary btn-sm" id="tm-add" type="button">＋ Thêm thành viên</button>
@@ -460,7 +467,7 @@
     const r = await fetch(path, opt);
     const data = await r.json().catch(() => ({}));
     if (r.status === 401) { data.setup ? showSetup() : logout(); throw new Error('unauthorized'); }
-    if (!r.ok) throw new Error(data.error || ('HTTP ' + r.status));
+    if (!r.ok) { const err = new Error(data.error || ('HTTP ' + r.status)); err.status = r.status; err.data = data; throw err; }
     return data;
   }
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -506,6 +513,13 @@
       if (!confirm('Xoá admin key này? Người dùng key đó sẽ không vào được trang quản lý nữa.')) return;
       try { await api('/api/admin/key-delete', { id: b.dataset.del }); await refresh(); toast('Đã xoá key'); } catch (e) { toast('Lỗi: ' + e.message); }
     });
+    if (s.team_rev && teamRev && s.team_rev !== teamRev) {
+      if (!teamDirty) {
+        loadTeam(true);
+      } else {
+        $('tm-conflict').hidden = false;
+      }
+    }
     schedTick();
     $('cur-sess').textContent = s.session_label || 'Phiên #1';
     const fmtSess = (txt) => {
@@ -721,8 +735,8 @@
     catch (err) { toast('Lỗi: ' + err.message); }
   });
 
-  /* ---------- thành viên ---------- */
-  let team = [], teamDirty = false;
+  /* ---------- thành viên (đồng bộ realtime + chống ghi đè) ---------- */
+  let team = [], teamRev = '', teamDirty = false;
   const initials = n => { const p = n.trim().split(/\s+/); return ((p.length > 1 ? p[p.length - 2][0] : '') + (p[p.length - 1] || '?')[0]).toUpperCase(); };
   function renderTeam() {
     $('tm-list').innerHTML = team.map((m, i) => `
@@ -756,15 +770,41 @@
       });
     });
   }
-  async function loadTeam() {
-    try { const r = await fetch('/api/team', { cache: 'no-store' }); team = (await r.json()).members; teamDirty = false; renderTeam(); } catch { }
+  async function loadTeam(fromSync) {
+    try {
+      const r = await fetch('/api/team', { cache: 'no-store' });
+      const d = await r.json();
+      team = d.members; teamRev = d.rev || ''; teamDirty = false;
+      $('tm-conflict').hidden = true;
+      renderTeam();
+      if (fromSync) toast('👥 Đã tự động đồng bộ danh sách thành viên mới nhất');
+    } catch { }
   }
-  async function saveTeam(silent) {
+  async function saveTeam(silent, force) {
     readForm();
-    const d = await api('/api/admin/team-save', { members: team.map(({ photo, ...m }) => m) });
-    team = d.members; teamDirty = false; renderTeam();
-    if (!silent) toast('Đã lưu thông tin thành viên');
+    try {
+      const d = await api('/api/admin/team-save', { members: team.map(({ photo, ...m }) => m), base_rev: teamRev, force: !!force });
+      team = d.members; teamRev = d.rev || ''; teamDirty = false;
+      $('tm-conflict').hidden = true;
+      renderTeam();
+      if (!silent) toast('Đã lưu thông tin thành viên');
+    } catch (err) {
+      if (err.status === 409 && err.data && err.data.conflict) {
+        $('tm-conflict').hidden = false;
+        toast('⚠️ Người khác vừa cập nhật thành viên — chưa lưu để tránh ghi đè!');
+        return;
+      }
+      throw err;
+    }
   }
+  $('tm-reload').onclick = () => {
+    if (teamDirty && !confirm('Tải bản mới nhất sẽ thay thế các thay đổi bạn chưa lưu. Tiếp tục?')) return;
+    loadTeam(true);
+  };
+  $('tm-force').onclick = async () => {
+    if (!confirm('Bạn chắc chắn muốn ghi đè thay đổi của người khác bằng bản hiện tại của bạn?')) return;
+    try { await saveTeam(false, true); } catch (err) { toast('Lỗi: ' + err.message); }
+  };
   $('tm-list').addEventListener('input', () => { teamDirty = true; });
   $('tm-list').addEventListener('change', (e) => {
     if (e.target.dataset.f === 'role') { readForm(); renderTeam(); teamDirty = true; }
@@ -780,7 +820,7 @@
       team.splice(+b.dataset.remove, 1); teamDirty = true; renderTeam();
     } else if (b.dataset.photoReset) {
       const m = team[+b.dataset.photoReset];
-      try { readForm(); if (teamDirty) await saveTeam(true); const d = await api('/api/admin/team-photo-reset', { id: m.id }); team = d.members; renderTeam(); toast('Đã dùng lại ảnh gốc'); }
+      try { readForm(); if (teamDirty) await saveTeam(true); const d = await api('/api/admin/team-photo-reset', { id: m.id }); team = d.members; teamRev = d.rev || teamRev; renderTeam(); toast('Đã dùng lại ảnh gốc'); }
       catch (err) { toast('Lỗi: ' + err.message); }
     }
   });
@@ -808,7 +848,7 @@
       const m = team[+inp.dataset.photo];
       toast('Đang tải ảnh…');
       const d = await api('/api/admin/team-photo', { id: m.id, data: await squareJpeg(inp.files[0]) });
-      team = d.members; renderTeam(); toast('Đã cập nhật ảnh của ' + m.name);
+      team = d.members; teamRev = d.rev || teamRev; renderTeam(); toast('Đã cập nhật ảnh của ' + m.name);
     } catch (err) { toast('Lỗi: ' + err.message); }
   });
   $('tm-add').onclick = () => { readForm(); team.push({ id: '', name: 'Thành viên mới', role: 'member', position: '', bio: '', tasks: [], photo: '' }); teamDirty = true; renderTeam(); };

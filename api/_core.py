@@ -337,6 +337,11 @@ def public_team(team: list[dict]) -> list[dict]:
             for m in team]
 
 
+def team_rev(team: list[dict]) -> str:
+    raw = json.dumps(team, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    return hashlib.sha1(raw).hexdigest()[:12]
+
+
 def _clean_text(v, n: int) -> str:
     return str(v or "").strip()[:n]
 
@@ -745,7 +750,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/team":
             with _lock:
                 team = load_team()
-            return self._json({"members": public_team(team)})
+            return self._json({"members": public_team(team), "rev": team_rev(team)})
         if path.startswith("/team-photo/"):
             return self.team_photo(path[len("/team-photo/"):])
         if path == "/admin":
@@ -780,6 +785,7 @@ class Handler(BaseHTTPRequestHandler):
             with _lock:
                 st = STORE.load()
                 online_list = get_online(now)
+                t_rev = team_rev(load_team())
             if not admin_configured(st):
                 return self._json({"error": "setup", "setup": True}, 401)
             who = check_admin(st, self.headers.get("X-Admin-Key", ""))
@@ -793,6 +799,7 @@ class Handler(BaseHTTPRequestHandler):
                         landing_qr_url=f"{self.base()}/go", landing_scans=st.get("landing_scans", 0),
                         landing_log=st.get("landing_log", [])[-100:][::-1],
                         online_now=len(online_list), online_list=online_list,
+                        team_rev=t_rev,
                         site_mode_cfg=st.get("site_mode", "open"),
                         site_open_at_cfg=st.get("site_open_at"),
                         site_note=st.get("site_note", ""),
@@ -1066,6 +1073,15 @@ class Handler(BaseHTTPRequestHandler):
         team = load_team()
         by_id = {m["id"]: m for m in team}
         if action == "team-save":
+            cur_rev = team_rev(team)
+            base_rev = str(body.get("base_rev") or "").strip()
+            if base_rev and base_rev != cur_rev and not body.get("force"):
+                return self._json({
+                    "error": "Danh sách thành viên vừa được người khác cập nhật! Hãy tải bản mới nhất trước khi lưu.",
+                    "conflict": True,
+                    "rev": cur_rev,
+                    "members": public_team(team),
+                }, 409)
             items = body.get("members")
             if not isinstance(items, list) or not 1 <= len(items) <= 12:
                 return self._json({"error": "Danh sách thành viên không hợp lệ (1–12 người)"}, 400)
@@ -1096,7 +1112,7 @@ class Handler(BaseHTTPRequestHandler):
                 if by_id[gone].get("photo_ver"):
                     STORE.delete(PHOTO_KEY + gone)
             STORE.put(TEAM_KEY, new)
-            return self._json({"ok": True, "members": public_team(new)})
+            return self._json({"ok": True, "members": public_team(new), "rev": team_rev(new)})
 
         mid = str(body.get("id") or "")
         if mid not in by_id:
@@ -1113,7 +1129,7 @@ class Handler(BaseHTTPRequestHandler):
             STORE.delete(PHOTO_KEY + mid)
             by_id[mid]["photo_ver"] = None
         STORE.put(TEAM_KEY, team)
-        return self._json({"ok": True, "members": public_team(team)})
+        return self._json({"ok": True, "members": public_team(team), "rev": team_rev(team)})
 
     def handle_scan(self, code: str):
         ua = (self.headers.get("User-Agent") or "")[:160]
