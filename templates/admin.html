@@ -560,7 +560,11 @@
     key = k1; sessionStorage.setItem(KEY_STORE, key);
     paint(await api('/api/admin/state')); showPanel(true); toast('Đã tạo admin key');
   });
-  function logout() { key = ''; sessionStorage.removeItem(KEY_STORE); showPanel(false); }
+  function logout() {
+    key = ''; sessionStorage.removeItem(KEY_STORE);
+    fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
+    showPanel(false);
+  }
 
   $('login').addEventListener('submit', async (e) => {
     e.preventDefault();

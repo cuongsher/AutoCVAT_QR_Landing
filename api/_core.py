@@ -41,6 +41,7 @@ DATA = ROOT / "data"
 
 TARGET_URL = "https://github.com/basduy05/tool_auto_labeling_cvat.git"
 COOKIE_NAME = "acq_id"
+ADMIN_COOKIE = "acq_adm"
 MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
 ONLINE_KEY = "autocvat_qr:online"
@@ -283,6 +284,19 @@ def public_status(st: dict, device: str | None = None) -> dict:
 
 def hash_key(st: dict, key: str) -> str:
     return hashlib.sha256((st["admin_salt"] + key).encode()).hexdigest()
+
+
+def admin_cookie_token(st: dict) -> str:
+    return hashlib.sha256((st["admin_salt"] + ":admin_preview").encode()).hexdigest()[:32]
+
+
+def has_admin_cookie(st: dict, cookie_header: str) -> bool:
+    if not cookie_header or not admin_configured(st):
+        return False
+    c = SimpleCookie(cookie_header)
+    if ADMIN_COOKIE not in c:
+        return False
+    return secrets.compare_digest(c[ADMIN_COOKIE].value, admin_cookie_token(st))
 
 
 def admin_configured(st: dict) -> bool:
@@ -691,7 +705,7 @@ class Handler(BaseHTTPRequestHandler):
                 eff_mode = effective_site_mode(st_site, now)
             except Exception:
                 st_site, eff_mode, now = {}, "open", time.time()
-            if eff_mode != "open":
+            if eff_mode != "open" and not has_admin_cookie(st_site, self.headers.get("Cookie") or ""):
                 is_maint = eff_mode == "maintenance"
                 icon = "🔧" if is_maint else "🔒"
                 badge = "ĐANG BẢO TRÌ" if is_maint else "CHƯA CÔNG KHAI"
@@ -717,7 +731,17 @@ class Handler(BaseHTTPRequestHandler):
             cookie = SimpleCookie(self.headers.get("Cookie") or "")
             unlocked = "acq_ok" in cookie and cookie["acq_ok"].value == "1"
             repo_url = html.escape(TARGET_URL) if unlocked else ""
-            return self._html(render("index.html", TARGET=html.escape(TARGET_URL), REPO_URL=repo_url, TEAM=team_html(team)), headers=hdrs)
+            body = render("index.html", TARGET=html.escape(TARGET_URL), REPO_URL=repo_url, TEAM=team_html(team))
+            if eff_mode != "open":
+                lbl = "ĐANG BẢO TRÌ" if eff_mode == "maintenance" else "CHƯA CÔNG KHAI"
+                pill = (
+                    f'<a href="/admin" style="position:fixed;left:12px;bottom:12px;z-index:9000;'
+                    f'background:#0f172a;color:#fbbf24;border:2px solid #000;border-radius:6px;'
+                    f'box-shadow:3px 3px 0 #000;padding:6px 11px;font-size:12px;font-weight:800;'
+                    f'text-decoration:none">🔓 Xem trước Admin · Khách đang thấy: {lbl}</a></body>'
+                ).encode("utf-8")
+                body = body.replace(b"</body>", pill, 1)
+            return self._html(body, headers=hdrs)
         if path == "/api/team":
             with _lock:
                 team = load_team()
@@ -773,7 +797,8 @@ class Handler(BaseHTTPRequestHandler):
                         site_open_at_cfg=st.get("site_open_at"),
                         site_note=st.get("site_note", ""),
                         you=who, keys=[{"id": k["id"], "label": k["label"]} for k in st["admin_keys"]])
-            return self._json(data)
+            adm_hdr = {"Set-Cookie": f"{ADMIN_COOKIE}={admin_cookie_token(st)}; Max-Age=43200; Path=/; HttpOnly; SameSite=Lax"}
+            return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", adm_hdr)
         if path.startswith("/s/"):
             return self.handle_scan(path[3:])
         if path.startswith("/static/"):
@@ -785,6 +810,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/visit-meta":
             return self.handle_visit_meta()
+        if path == "/api/admin/logout":
+            clr = {"Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"}
+            return self._send(200, b'{"ok":true}', "application/json; charset=utf-8", clr)
         if not path.startswith("/api/admin/"):
             return self._json({"error": "not found"}, 404)
         action = path[len("/api/admin/"):]
