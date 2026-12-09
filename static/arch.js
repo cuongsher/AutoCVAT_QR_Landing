@@ -677,17 +677,20 @@
       const tn = performance.now(); let total = Math.min(0.25, (tn - last) / 1000); last = tn;
       const t = now();
       if (visible) {
-        const frameDt = total;
+        const paused = infoHover && !$('h-info').hidden;
+        const frameDt = paused ? 0 : total;
         // chia nhỏ bước thời gian để máy yếu / tab chậm vẫn chạy đúng tốc độ
-        while (total > 0) {
-          const dt = Math.min(0.03, total); total -= dt;
-          // Chờ khối hiện tại đi hết hành trình rồi mới thả khối mới từ đầu
-          const busy = mode3d && three ? three.count > 0 : chars.length > 0;
-          if (auto && !busy) {
-            autoT -= dt;
-            if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3], true); autoT = 0.8; }
+        if (!paused) {
+          while (total > 0) {
+            const dt = Math.min(0.03, total); total -= dt;
+            // Chờ khối hiện tại đi hết hành trình rồi mới thả khối mới từ đầu
+            const busy = mode3d && three ? three.count > 0 : chars.length > 0;
+            if (auto && !busy) {
+              autoT -= dt;
+              if (autoT <= 0) { spawn(['day', 'hybrid', 'night'][seq % 3], true); autoT = 0.8; }
+            }
+            if (mode3d && three) three.update(dt); else for (const c of chars) step(c, dt, t);
           }
-          if (mode3d && three) three.update(dt); else for (const c of chars) step(c, dt, t);
         }
         const dt = Math.min(0.05, frameDt || 0.016);
         for (let i = chars.length - 1; i >= 0; i--) if (chars[i].dead) chars.splice(i, 1);
@@ -779,7 +782,14 @@
     const hasGL = (() => { try { const c = document.createElement('canvas'); return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'))); } catch (e) { return false; } })();
 
     /* ---------- bảng thông tin ---------- */
-    let autoInfoOff = false;
+    let autoInfoOff = false, infoHover = false;
+    const hInfo = $('h-info');
+    if (hInfo) {
+      hInfo.addEventListener('pointerenter', () => { infoHover = true; });
+      hInfo.addEventListener('pointerleave', () => { infoHover = false; });
+      hInfo.addEventListener('pointerdown', () => { infoHover = true; });
+      document.addEventListener('pointerdown', (e) => { if (infoHover && !hInfo.contains(e.target)) infoHover = false; });
+    }
     function showInfo(id, fromAuto) {
       const d = STATIONS[id]; if (!d) return;
       if (fromAuto) {
@@ -790,10 +800,10 @@
       }
       $('h-info-k').textContent = d.k; $('h-info-t').textContent = d.t;
       $('h-info-list').innerHTML = d.items.map((x) => `<li>${x}</li>`).join('');
-      $('h-info-o').textContent = d.o; $('h-info').hidden = false;
+      $('h-info-o').textContent = d.o; hInfo.hidden = false;
       labelEls.forEach(({ el }) => el.classList.toggle('is-on', el.dataset.id === id));
     }
-    $('h-info-close').onclick = () => { autoInfoOff = true; $('h-info').hidden = true; labelEls.forEach(({ el }) => el.classList.remove('is-on')); };
+    $('h-info-close').onclick = () => { autoInfoOff = true; infoHover = false; hInfo.hidden = true; labelEls.forEach(({ el }) => el.classList.remove('is-on')); };
     // bấm vào canvas: chọn trạm gần nhất
     canvas.addEventListener('click', (e) => {
       if (dragMoved) return;
