@@ -376,7 +376,7 @@ export function createRunner(api) {
   ].map(([id, v, html, cls]) => {
     const e = document.createElement('div'); e.className = 'g-label ' + (cls || ''); e.innerHTML = html; e.dataset.id = id;
     e.addEventListener('click', (ev) => { ev.stopPropagation(); api.showInfo(id); });
-    layer.appendChild(e); return { id, v, e };
+    layer.appendChild(e); return { id, v, e, unlocked: id === 'input', rev: id === 'input' ? 1 : 0 };
   });
   const pops = [];
   function pop(v, text, bg) {
@@ -574,31 +574,31 @@ export function createRunner(api) {
 
     renderer.render(scene, camera);
 
-    // nhãn: khi nhân vật tiến gần trạm thì phóng rõ & đậm, xa thì thu nhỏ & mờ nhẹ cho thoáng mắt
+    // nhãn: chưa đi qua thì ẩn; khi nhân vật đi tới gần thì trồi lên mượt mà, qua rồi giữ nguyên hiện rõ
     const botPos = (focus && !focus.done) ? focus.mesh.position : null;
     for (const L of LABELS) {
-      let sc = 1, op = 1;
-      if (botPos) {
-        const bd = botPos.distanceTo(L.v);
-        const k = Math.max(0, Math.min(1, 1 - (bd - 11) / 20));
-        if (view === 'chase') { sc = 0.74 + 0.26 * k; op = 0.36 + 0.64 * k; }
-        else { sc = 0.84 + 0.16 * k; op = 0.62 + 0.38 * k; }
-      } else if (view === 'chase') {
-        sc = 0.82; op = 0.55;
-      }
-      place(L.e, L.v, view === 'chase' ? 68 : 400, sc, op);
+      if (!L.unlocked && botPos && botPos.distanceTo(L.v) <= 15) L.unlocked = true;
+      if (L.unlocked && L.rev < 1) L.rev = Math.min(1, L.rev + dt * 2.6);
+      const r = view === 'overview' ? 1 : L.rev;
+      if (r <= 0.001) { L.e.style.display = 'none'; continue; }
+      // ease-out-back nhẹ cho hiệu ứng trồi lên tự nhiên
+      const c1 = 1.4, c3 = c1 + 1;
+      const ease = r >= 1 ? 1 : 1 + c3 * Math.pow(r - 1, 3) + c1 * Math.pow(r - 1, 2);
+      const sc = 0.68 + 0.32 * ease;
+      const liftY = (1 - Math.min(1, ease)) * 20;
+      place(L.e, L.v, view === 'chase' ? 68 : 400, sc, Math.min(1, r * 1.4), liftY);
     }
-    for (const p of pops) place(p.e, p.v, 400, 1, 1);
+    for (const p of pops) place(p.e, p.v, 400, 1, 1, 0);
   }
-  function place(e, v, maxD, sc = 1, op = 1) {
+  function place(e, v, maxD, sc = 1, op = 1, liftY = 0) {
     tmp.copy(v).project(camera);
     const d = camera.position.distanceTo(v);
     if (tmp.z > 1 || d > maxD) { e.style.display = 'none'; return; }
     e.style.display = '';
-    const px = ((tmp.x + 1) * 0.5 * cssW).toFixed(1), py = ((1 - tmp.y) * 0.5 * cssH).toFixed(1);
-    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%) scale(${sc.toFixed(3)})`;
-    e.style.opacity = op.toFixed(2);
-    e.style.zIndex = sc > 0.92 ? '12' : '4';
+    const px = ((tmp.x + 1) * 0.5 * cssW).toFixed(1), py = ((1 - tmp.y) * 0.5 * cssH + liftY).toFixed(1);
+    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)` + (sc !== 1 ? ` scale(${sc.toFixed(3)})` : '');
+    e.style.opacity = op < 1 ? op.toFixed(2) : '';
+    e.style.zIndex = '';
   }
 
   // bấm chọn trạm (không tính kéo xoay)

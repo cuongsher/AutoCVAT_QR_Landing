@@ -757,7 +757,7 @@
         if (loading3d) return;
         loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
         try {
-          const mod = await import('/static/runner3d.js?v=13');
+          const mod = await import('/static/runner3d.js?v=14');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) {
           console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D';
