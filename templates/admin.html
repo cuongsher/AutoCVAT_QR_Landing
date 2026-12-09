@@ -120,14 +120,18 @@
   .keys { list-style: none; display: grid; gap: 6px; margin-bottom: 10px; }
   .keys li { display: grid; gap: 6px; border: 2px solid var(--ink); border-radius: 4px; padding: 6px 10px; font-size: 13px; font-weight: 800; background: #fff; }
   .keys li.me { background: var(--yellow-soft); }
-  .keys .key-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .keys .key-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
   .keys .key-info { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .keys .key-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .keys .role-sel { width: auto; font-size: 12px; padding: 4px 8px; box-shadow: 2px 2px 0 var(--ink); }
+  .role-badge { display: inline-block; padding: 2px 7px; border: 1.5px solid var(--ink); border-radius: 3px; font-size: 11px; font-weight: 800; background: #f1f5f9; white-space: nowrap; }
+  .role-badge.owner { background: #fef08a; }
   .keys .key-meta { display: block; font-size: 11px; font-weight: 700; color: var(--muted-2); }
   .keys .key-meta.is-on { color: #047857; }
   .keys .key-del-box { display: flex; gap: 6px; align-items: center; padding-top: 6px; border-top: 1.5px dashed #cbd5e1; }
   .keys .key-del-box .input { font-size: 12.5px; padding: 5px 8px; flex: 1; min-width: 0; }
   .keys .key-del-box button { white-space: nowrap; flex: none; }
-  .key-form { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; }
+  .key-form { display: grid; grid-template-columns: 1fr 1fr 195px auto; gap: 8px; }
 
   .tm-list { display: grid; gap: 10px; margin-bottom: 12px; }
   .tm { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 10px; border: 2px solid var(--ink); border-radius: 4px; background: #fffdf5; }
@@ -205,10 +209,11 @@
     </div>
 
     <div class="admin-tabs" role="tablist">
-      <button class="admin-tab is-active" type="button" data-atab="qr">🎛 Điều khiển QR &amp; Nhật ký</button>
-      <button class="admin-tab" type="button" data-atab="landing">📱 Landing Page &amp; Khoá truy cập <span id="tab-lock-badge" hidden style="margin-left:4px;background:#fee2e2;border:1.5px solid #000;border-radius:3px;padding:0 5px;font-size:10.5px">ĐANG KHOÁ</span></button>
+      <button class="admin-tab is-active" type="button" data-atab="qr" data-owner-only="1">🎛 Điều khiển QR &amp; Nhật ký</button>
+      <button class="admin-tab" type="button" data-atab="landing" data-owner-only="1">📱 Landing Page &amp; Khoá truy cập <span id="tab-lock-badge" hidden style="margin-left:4px;background:#fee2e2;border:1.5px solid #000;border-radius:3px;padding:0 5px;font-size:10.5px">ĐANG KHOÁ</span></button>
       <button class="admin-tab" type="button" data-atab="team">👥 Thành viên</button>
-      <button class="admin-tab" type="button" data-atab="keys">🔑 Admin key</button>
+      <button class="admin-tab" type="button" data-atab="keys" data-owner-only="1">🔑 Admin key</button>
+      <button class="admin-tab" type="button" data-atab="audit" data-owner-only="1">📜 Audit Log</button>
     </div>
 
     <!-- TAB 1: QR & LOG -->
@@ -411,7 +416,7 @@
     <!-- TAB 2: TEAM -->
     <div class="admin-pane" data-apane="team" hidden>
       <div class="card" id="team-card">
-        <div class="card-title">👥 Thành viên trên landing page</div>
+        <div class="card-title">👥 Thành viên trên landing page <small id="you-team"></small></div>
         <div class="tips" id="tm-conflict" hidden style="margin-bottom:10px;background:#fef3c7;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
           <span>⚠️ <b>Người khác vừa cập nhật danh sách thành viên!</b> Tải bản mới nhất để tránh ghi đè dữ liệu của họ.</span>
           <div style="display:flex;gap:6px">
@@ -429,14 +434,34 @@
 
     <!-- TAB 3: KEYS -->
     <div class="admin-pane" data-apane="keys" hidden>
-      <div class="card" style="max-width:640px">
-        <div class="card-title">🔑 Admin key <small id="you"></small></div>
+      <div class="card" style="max-width:780px">
+        <div class="card-title">🔑 Admin key &amp; Phân quyền <small id="you"></small></div>
         <ul class="keys" id="keys"></ul>
         <form class="key-form" id="key-form">
           <input class="input" id="key-label" placeholder="Tên (vd: Bá Duy)" maxlength="40" autocomplete="off">
           <input class="input" id="key-new" type="password" placeholder="Key mới (≥ 6 ký tự)" autocomplete="new-password">
+          <select class="input" id="key-role" title="Phân quyền">
+            <option value="editor">✏️ Chỉ sửa Thành viên</option>
+            <option value="owner">👑 Toàn quyền</option>
+          </select>
           <button class="btn btn-primary btn-sm" type="submit">Thêm key</button>
         </form>
+      </div>
+    </div>
+
+    <!-- TAB 4: AUDIT LOG -->
+    <div class="admin-pane" data-apane="audit" hidden>
+      <div class="card">
+        <div class="log-head">
+          <div class="card-title" style="margin:0">📜 Nhật ký thao tác (Audit Log) <small>Theo dõi mọi chỉnh sửa của các thành viên &amp; quản trị viên</small></div>
+          <button class="btn btn-secondary btn-sm" id="btn-export-audit" type="button">📥 Xuất CSV</button>
+        </div>
+        <div class="log-wrap" style="max-height:500px">
+          <table>
+            <thead><tr><th>Thời gian</th><th>Người thao tác</th><th>Hành động</th><th>Chi tiết</th></tr></thead>
+            <tbody id="audit-log"><tr><td colspan="4" style="color:var(--muted-2)">Chưa có thao tác nào được ghi nhận.</td></tr></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -455,14 +480,28 @@
   let key = sessionStorage.getItem(KEY_STORE) || '';
   let current = null;
   const RESULT = { ok: 'Thành công', closed: 'QR đóng', full: 'Hết lượt', invalid: 'Mã cũ', already: 'Đã quét rồi', scheduled: 'Chưa mở', expired: 'Hết giờ', reset: 'Đặt lại phiên', session: 'Mở phiên mới' };
+  const AUDIT_ACT = {
+    'Sửa Thành viên': ['Sửa Thành viên', 'ok'],
+    'Đổi ảnh thành viên': ['Đổi ảnh TV', 'ok'],
+    'Khôi phục ảnh gốc': ['Reset ảnh TV', 'reset'],
+    'Thêm key': ['Thêm key', 'session'],
+    'Phân quyền': ['Phân quyền', 'already'],
+    'Xoá key': ['Xoá key', 'full'],
+    'Cập nhật QR': ['Cài đặt QR', 'reset'],
+    'Hẹn giờ QR': ['Hẹn giờ QR', 'already'],
+    'Khoá Landing Page': ['Khoá Landing', 'already'],
+    'Reset bộ đếm': ['Reset bộ đếm', 'reset'],
+    'Đổi mã QR': ['Đổi mã QR', 'session'],
+    'setup': ['Khởi tạo', 'ok'],
+  };
   let offset = 0;
 
   /* ---------- tabs ---------- */
-  document.querySelectorAll('[data-atab]').forEach(btn => btn.addEventListener('click', () => {
-    const name = btn.dataset.atab;
+  function switchTab(name) {
     document.querySelectorAll('[data-atab]').forEach(b => b.classList.toggle('is-active', b.dataset.atab === name));
     document.querySelectorAll('[data-apane]').forEach(p => { p.hidden = p.dataset.apane !== name; });
-  }));
+  }
+  document.querySelectorAll('[data-atab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.atab)));
 
   function toast(msg) {
     const t = $('toast'); t.textContent = msg; t.classList.add('show');
@@ -514,7 +553,14 @@
     $('online-list-2').innerHTML = onlHtml;
     $('store-warn').hidden = s.store !== 'tmp';
     offset = s.server_now * 1000 - Date.now();
-    $('you').textContent = 'Bạn đang dùng: ' + s.you;
+    const isOwner = s.you_role === 'owner';
+    document.querySelectorAll('[data-owner-only]').forEach(b => { b.hidden = !isOwner; });
+    const activeBtn = document.querySelector('.admin-tab.is-active');
+    if (!isOwner && (!activeBtn || activeBtn.hidden)) switchTab('team');
+    $('key-form').hidden = !isOwner;
+    const youHtml = `Bạn đang dùng: <b>${esc(s.you)}</b> <span class="role-badge ${isOwner ? 'owner' : ''}" style="margin-left:4px">${isOwner ? '👑 Toàn quyền' : '✏️ Chỉ sửa Thành viên'}</span>`;
+    $('you').innerHTML = youHtml;
+    if ($('you-team')) $('you-team').innerHTML = isOwner ? '' : youHtml;
     const fmtAgo = (sec) => {
       sec = Math.max(0, Math.floor(sec));
       if (sec < 60) return `${sec} giây`;
@@ -523,14 +569,23 @@
       const h = Math.floor(m / 60), rm = m % 60;
       return rm ? `${h}g ${rm}p` : `${h} giờ`;
     };
-    if (!deletingKeyId) {
+    const keysBusy = deletingKeyId || (document.activeElement && $('keys').contains(document.activeElement));
+    if (!keysBusy) {
       const nowS = s.server_now || (Date.now() / 1000);
+      const ownerCount = s.keys.filter(k => k.role === 'owner').length;
       $('keys').innerHTML = s.keys.map(k => {
         const dotCls = k.online ? 'online pulse' : 'offline';
         const stTxt = k.online
           ? `Đang online · ${fmtAgo(k.online_sec || 0)}`
           : (k.last_seen ? `Offline · ${fmtAgo(nowS - k.last_seen)} trước` : 'Offline · chưa đăng nhập');
-        const canDel = k.is_me && s.keys.length > 1;
+        const isLastOwner = k.role === 'owner' && ownerCount <= 1;
+        const canDel = s.keys.length > 1 && !isLastOwner && (isOwner || k.is_me);
+        const roleCtrl = isOwner
+          ? `<select class="input role-sel" data-role-id="${esc(k.id)}" data-prev-role="${esc(k.role)}" title="Chọn quyền">
+               <option value="owner" ${k.role === 'owner' ? 'selected' : ''}>👑 Toàn quyền</option>
+               <option value="editor" ${k.role !== 'owner' ? 'selected' : ''}>✏️ Chỉ sửa Thành viên</option>
+             </select>`
+          : `<span class="role-badge ${k.role === 'owner' ? 'owner' : ''}">${k.role === 'owner' ? '👑 Toàn quyền' : '✏️ Chỉ sửa Thành viên'}</span>`;
         return `
         <li class="${k.is_me ? 'me' : ''}" data-kid="${esc(k.id)}">
           <div class="key-top">
@@ -541,11 +596,36 @@
                 <span class="key-meta ${k.online ? 'is-on' : ''}">${esc(stTxt)}</span>
               </div>
             </div>
-            ${canDel ? `<button class="btn btn-danger btn-sm" type="button" data-del="${esc(k.id)}" data-label="${esc(k.label)}">Xoá key của tôi</button>` : ''}
+            <div class="key-actions">
+              ${roleCtrl}
+              ${canDel ? `<button class="btn btn-danger btn-sm" type="button" data-del="${esc(k.id)}" data-label="${esc(k.label)}" data-me="${k.is_me ? '1' : ''}">${k.is_me ? 'Xoá key của tôi' : 'Xoá'}</button>` : ''}
+            </div>
           </div>
         </li>`;
       }).join('');
-      $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = () => openDelKey(b.dataset.del, b.dataset.label));
+      $('keys').querySelectorAll('[data-del]').forEach(b => b.onclick = () => openDelKey(b.dataset.del, b.dataset.label, b.dataset.me === '1'));
+      $('keys').querySelectorAll('[data-role-id]').forEach(sel => sel.onchange = async () => {
+        const id = sel.dataset.roleId, role = sel.value, prev = sel.dataset.prevRole;
+        try {
+          await api('/api/admin/key-role', { id, role });
+          sel.blur();
+          await refresh();
+          toast(role === 'owner' ? 'Đã cấp Toàn quyền' : 'Đã chuyển sang Chỉ sửa Thành viên');
+        } catch (err) {
+          sel.value = prev;
+          toast('Lỗi: ' + err.message);
+        }
+      });
+    }
+    if (isOwner) {
+      const al = s.audit || [];
+      $('audit-log').innerHTML = al.length ? al.map(a => {
+        const [lbl, cls] = AUDIT_ACT[a.action] || [a.action, 'reset'];
+        const rBadge = a.role === 'owner'
+          ? '<span class="role-badge owner" style="margin-left:4px;font-size:10px;padding:1px 5px">Toàn quyền</span>'
+          : '<span class="role-badge" style="margin-left:4px;font-size:10px;padding:1px 5px">Thành viên</span>';
+        return `<tr><td style="white-space:nowrap">${esc(a.t)}</td><td><b>${esc(a.who)}</b>${rBadge}</td><td><span class="tag ${cls}">${esc(lbl)}</span></td><td>${esc(a.detail || '—')}</td></tr>`;
+      }).join('') : '<tr><td colspan="4" style="color:var(--muted-2)">Chưa có thao tác nào được ghi nhận.</td></tr>';
     }
     if (s.team_rev && teamRev && s.team_rev !== teamRev) {
       if (!teamDirty) {
@@ -664,6 +744,11 @@
     downloadCsv('autocvat_landing_visits.csv', ['Thoi_gian', 'Nguon', 'Ma_thiet_bi', 'Thiet_bi', 'Cau_hinh', 'Hieu_nang', 'Hanh_vi', 'Loi_JS', 'Khu_vuc_IP', 'User_Agent'],
       current.landing_log.map(l => [l.t, l.source || 'qr', l.device, l.device_name || '', l.specs || '', l.perf || '', l.ux || '', l.err || '', l.loc || '', l.ua || '']));
   };
+  $('btn-export-audit').onclick = () => {
+    if (!current || !(current.audit || []).length) return toast('Chưa có dữ liệu Audit Log');
+    downloadCsv('autocvat_audit_log.csv', ['Thoi_gian', 'Nguoi_thao_tac', 'Quyen', 'Hanh_dong', 'Chi_tiet'],
+      current.audit.map(a => [a.t, a.who, a.role === 'owner' ? 'Toàn quyền' : 'Chỉ sửa Thành viên', (AUDIT_ACT[a.action] || [a.action])[0], a.detail || '']));
+  };
   $('btn-reset-counter').onclick = async () => {
     if (!confirm('Đặt lại bộ đếm về 0 (giữ nguyên nhật ký lịch sử quét)?\nCác thiết bị trước đó sẽ có thể quét lại ở phiên mới.')) return;
     try { await api('/api/admin/reset', { mode: 'counter' }); await refresh(); toast('Đã đặt lại bộ đếm (lịch sử được giữ nguyên)'); } catch (e) { toast('Lỗi: ' + e.message); }
@@ -762,7 +847,7 @@
     schedule({ extend_min: Number(b.dataset.extend) }, `Gia hạn thêm ${b.dataset.extend} phút`));
   $('btn-sched-clear').onclick = () => schedule({ clear: true }, 'Đã xoá lịch');
   let deletingKeyId = null;
-  function openDelKey(id, label) {
+  function openDelKey(id, label, isMe) {
     deletingKeyId = id;
     $('keys').querySelectorAll('.key-del-box').forEach(x => x.remove());
     $('keys').querySelectorAll('[data-del]').forEach(b => b.hidden = false);
@@ -770,9 +855,12 @@
     if (!li) { deletingKeyId = null; return; }
     const topBtn = li.querySelector('[data-del]');
     if (topBtn) topBtn.hidden = true;
+    const ph = isMe
+      ? `Nhập chính xác key của ${esc(label)} để xác nhận xoá`
+      : `Nhập key của bạn (hoặc key của ${esc(label)}) để xác nhận xoá`;
     const form = document.createElement('form');
     form.className = 'key-del-box';
-    form.innerHTML = `<input class="input" type="password" autocomplete="off" placeholder="Nhập chính xác key của ${esc(label)} để xác nhận xoá">`
+    form.innerHTML = `<input class="input" type="password" autocomplete="off" placeholder="${ph}">`
       + `<button class="btn btn-danger btn-sm" type="submit">Xác nhận xoá</button>`
       + `<button class="btn btn-secondary btn-sm" type="button">Huỷ</button>`;
     const inp = form.querySelector('input');
@@ -780,13 +868,18 @@
     form.onsubmit = async (e) => {
       e.preventDefault();
       const val = inp.value;
-      if (!val) return toast('Cần nhập chính xác key muốn xoá');
+      if (!val) return toast('Cần nhập key xác nhận để xoá');
       try {
-        await api('/api/admin/key-delete', { id, confirm_key: val });
+        const res = await api('/api/admin/key-delete', { id, confirm_key: val });
         deletingKeyId = null;
-        key = ''; sessionStorage.removeItem(KEY_STORE);
-        showPanel(false);
-        toast('Đã xoá key của ' + label + ' và đăng xuất');
+        if (res.logged_out) {
+          key = ''; sessionStorage.removeItem(KEY_STORE);
+          showPanel(false);
+          toast('Đã xoá key của ' + label + ' và đăng xuất');
+        } else {
+          await refresh();
+          toast('Đã xoá key của ' + label);
+        }
       } catch (err) {
         toast('Lỗi: ' + err.message);
         inp.focus(); inp.select();
@@ -798,10 +891,10 @@
 
   $('key-form').addEventListener('submit', async (e) => {
     e.preventDefault();
-    const label = $('key-label').value.trim(), k = $('key-new').value;
+    const label = $('key-label').value.trim(), k = $('key-new').value, role = $('key-role').value;
     if (!label) return toast('Cần đặt tên cho key');
     if (k.length < 6) return toast('Key cần ít nhất 6 ký tự');
-    try { await api('/api/admin/key-add', { label, key: k }); $('key-label').value = ''; $('key-new').value = ''; await refresh(); toast('Đã thêm key cho ' + label); }
+    try { await api('/api/admin/key-add', { label, key: k, role }); $('key-label').value = ''; $('key-new').value = ''; $('key-role').value = 'editor'; await refresh(); toast('Đã thêm key cho ' + label); }
     catch (err) { toast('Lỗi: ' + err.message); }
   });
 

@@ -46,6 +46,7 @@ MAX_LOG = 200
 REDIS_KEY = "autocvat_qr:state"
 ONLINE_KEY = "autocvat_qr:online"
 ADMIN_ONLINE_KEY = "autocvat_qr:admin_online"
+AUDIT_KEY = "autocvat_qr:audit"
 ONLINE_TTL = 15  # giay: nguoi dung duoc tinh la dang xem truc tuyen
 ROTATE_GRACE = 10  # giay ma cu con dung duoc sau khi tu dong doi
 TEAM_KEY = "autocvat_qr:team"
@@ -123,8 +124,16 @@ def _merge(raw: dict | None) -> dict:
     # chuyen tu phien ban cu (1 admin_hash) sang danh sach key
     old = st.pop("admin_hash", "")
     if old and not st["admin_keys"]:
-        st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": old}]
+        st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": old, "role": "owner"}]
     st.pop("admin_key", None)
+    # gan phan quyen mac dinh cho key cu (Ba Duy / Chu so huu -> owner; con lai -> editor)
+    if st["admin_keys"]:
+        for k in st["admin_keys"]:
+            if k.get("role") not in ("owner", "editor"):
+                lbl = (k.get("label") or "").lower()
+                k["role"] = "owner" if ("duy" in lbl or "chủ sở hữu" in lbl) else "editor"
+        if not any(k.get("role") == "owner" for k in st["admin_keys"]):
+            st["admin_keys"][0]["role"] = "owner"
     return st
 
 
@@ -311,17 +320,42 @@ def check_admin(st: dict, key: str) -> str | None:
 
 
 def check_admin_info(st: dict, key: str) -> dict | None:
-    """Tra ve {id, label, hash} cua key neu hop le, nguoc lai None."""
+    """Tra ve {id, label, hash, role} cua key neu hop le, nguoc lai None."""
     if not key:
         return None
     env_key = os.environ.get("ADMIN_KEY")
     if env_key and secrets.compare_digest(key, env_key):
-        return {"id": "env", "label": "ADMIN_KEY (env)", "hash": ""}
+        return {"id": "env", "label": "ADMIN_KEY (env)", "hash": "", "role": "owner"}
     h = hash_key(st, key)
     for k in st["admin_keys"]:
         if secrets.compare_digest(h, k["hash"]):
             return k
     return None
+
+
+def append_audit(who: str, role: str, action: str, detail: str, now: float | None = None) -> None:
+    try:
+        cur = STORE.get(AUDIT_KEY)
+        if not isinstance(cur, list):
+            cur = []
+        cur.append({
+            "t": vn_time(now),
+            "who": _clean_text(who, 40),
+            "role": role,
+            "action": _clean_text(action, 32),
+            "detail": _clean_text(detail, 180),
+        })
+        STORE.put(AUDIT_KEY, cur[-MAX_LOG:])
+    except Exception:
+        pass
+
+
+def get_audit() -> list[dict]:
+    try:
+        cur = STORE.get(AUDIT_KEY)
+        return list(cur)[-100:][::-1] if isinstance(cur, list) else []
+    except Exception:
+        return []
 
 
 def touch_admin_online(kid: str, now: float) -> dict:
@@ -826,6 +860,7 @@ class Handler(BaseHTTPRequestHandler):
             if not who_info:
                 return self._json({"error": "Sai admin key"}, 401)
             adm_pres = touch_admin_online(who_info["id"], now)
+            is_owner = who_info.get("role") == "owner"
             keys_out = []
             for k in st["admin_keys"]:
                 pr = adm_pres.get(k["id"]) if isinstance(adm_pres.get(k["id"]), dict) else None
@@ -835,6 +870,7 @@ class Handler(BaseHTTPRequestHandler):
                 keys_out.append({
                     "id": k["id"],
                     "label": k["label"],
+                    "role": k.get("role", "editor"),
                     "is_me": k["id"] == who_info["id"],
                     "online": is_on,
                     "online_sec": max(0, int(now - since)) if is_on and since else 0,
@@ -843,16 +879,18 @@ class Handler(BaseHTTPRequestHandler):
             data = public_status(st)
             data.update(scan_url=f"{self.base()}/s/{st['code']}", target_url=st["target_url"],
                         scan_total=st["scan_total"], denied_total=st["denied_total"],
-                        devices=len(st["scanners"]), log=st["log"][-80:][::-1], store=STORE.name,
+                        devices=len(st["scanners"]), log=st["log"][-80:][::-1] if is_owner else [], store=STORE.name,
                         session_id=st.get("session_id", 1), session_label=st.get("session_label", "Phiên #1"),
                         landing_qr_url=f"{self.base()}/go", landing_scans=st.get("landing_scans", 0),
-                        landing_log=st.get("landing_log", [])[-100:][::-1],
-                        online_now=len(online_list), online_list=online_list,
+                        landing_log=st.get("landing_log", [])[-100:][::-1] if is_owner else [],
+                        online_now=len(online_list), online_list=online_list if is_owner else [],
                         team_rev=t_rev,
                         site_mode_cfg=st.get("site_mode", "open"),
                         site_open_at_cfg=st.get("site_open_at"),
                         site_note=st.get("site_note", ""),
-                        you=who_info["label"], you_id=who_info["id"], keys=keys_out)
+                        audit=get_audit() if is_owner else [],
+                        you=who_info["label"], you_id=who_info["id"], you_role=who_info.get("role", "editor"),
+                        keys=keys_out if is_owner else [k for k in keys_out if k["is_me"]])
             adm_hdr = {"Set-Cookie": f"{ADMIN_COOKIE}={admin_cookie_token(st)}; Max-Age=43200; Path=/; HttpOnly; SameSite=Lax"}
             return self._send(200, json.dumps(data, ensure_ascii=False).encode(), "application/json; charset=utf-8", adm_hdr)
         if path.startswith("/s/"):
@@ -886,34 +924,48 @@ class Handler(BaseHTTPRequestHandler):
                 key = str(body.get("key") or "")
                 if len(key) < 6:
                     return self._json({"error": "Admin key cần ít nhất 6 ký tự"}, 400)
-                st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Chủ sở hữu", "hash": hash_key(st, key)}]
+                st["admin_keys"] = [{"id": secrets.token_hex(4), "label": "Bá Duy", "hash": hash_key(st, key), "role": "owner"}]
                 STORE.save(st)
+                append_audit("Bá Duy", "owner", "setup", "Thiết lập admin key đầu tiên (Toàn quyền)")
                 return self._json({"ok": True})
             caller = check_admin_info(st, self.headers.get("X-Admin-Key", ""))
             if not caller:
                 return self._json({"error": "Sai admin key"}, 401)
+            is_owner = caller.get("role") == "owner"
+            owner_only = ("state", "schedule", "site", "reset", "rotate", "key-add", "key-role")
+            if action in owner_only and not is_owner:
+                return self._json({"error": "Bạn chỉ có quyền chỉnh sửa mục Thành viên"}, 403)
 
             now = time.time()
             if action == "state":
+                changes = []
                 if "enabled" in body:
                     st["enabled"] = bool(body["enabled"])
+                    changes.append("Mở QR" if st["enabled"] else "Đóng QR")
                 if "limit" in body:
                     try:
                         st["limit"] = max(0, min(int(body["limit"]), 1_000_000))
+                        changes.append(f"Giới hạn={st['limit']}")
                     except (TypeError, ValueError):
                         return self._json({"error": "Giới hạn phải là số nguyên ≥ 0"}, 400)
                 if body.get("count_mode") in ("device", "scan"):
                     st["count_mode"] = body["count_mode"]
+                    changes.append(f"Đếm={st['count_mode']}")
                 if "auto_rotate" in body:
                     st["auto_rotate"] = bool(body["auto_rotate"])
+                    changes.append("Tự đổi mã=" + ("Bật" if st["auto_rotate"] else "Tắt"))
+                if changes:
+                    append_audit(caller["label"], caller["role"], "Cài đặt QR", ", ".join(changes), now)
             elif action == "schedule":
                 try:
                     if body.get("clear"):
                         st["open_at"] = st["close_at"] = None
+                        append_audit(caller["label"], caller["role"], "Hẹn giờ QR", "Xoá lịch hẹn giờ", now)
                     elif "extend_min" in body:
                         extra = float(body["extend_min"]) * 60
                         base = st["close_at"] if st["close_at"] and st["close_at"] > now else now
                         st["close_at"] = base + extra
+                        append_audit(caller["label"], caller["role"], "Hẹn giờ QR", f"Gia hạn +{body['extend_min']} phút", now)
                     else:
                         delay_min = max(0.0, float(body.get("delay_min") or 0))
                         dur_min = max(0.0, float(body.get("duration_min") or 0))
@@ -937,24 +989,30 @@ class Handler(BaseHTTPRequestHandler):
                             "session": label,
                             "ua": f"Bắt đầu {label} · tự đặt lại bộ đếm",
                         }])[-MAX_LOG:]
+                        append_audit(caller["label"], caller["role"], "Hẹn giờ QR", f"Bắt đầu {label}", now)
                 except (TypeError, ValueError):
                     return self._json({"error": "Số phút không hợp lệ"}, 400)
             elif action == "site":
                 mode = body.get("site_mode")
+                s_changes = []
                 if mode in ("open", "maintenance", "private"):
                     st["site_mode"] = mode
                     if mode == "open":
                         st["site_open_at"] = None
+                    s_changes.append(f"Chế độ={mode}")
                 if "site_note" in body:
                     st["site_note"] = _clean_text(body.get("site_note"), 220)
+                    s_changes.append("Cập nhật ghi chú")
                 if body.get("clear_timer"):
                     st["site_open_at"] = None
+                    s_changes.append("Xoá đếm ngược")
                 elif "delay_min" in body:
                     try:
                         dm = max(0.0, float(body["delay_min"]))
                         st["site_open_at"] = (now + dm * 60) if dm > 0 else None
                         if dm > 0 and st.get("site_mode") == "open":
                             st["site_mode"] = "private"
+                        s_changes.append(f"Mở sau {dm:g}p")
                     except (TypeError, ValueError):
                         return self._json({"error": "Số phút không hợp lệ"}, 400)
                 elif "open_at" in body:
@@ -963,8 +1021,11 @@ class Handler(BaseHTTPRequestHandler):
                         st["site_open_at"] = float(val) if val else None
                         if st["site_open_at"] and st.get("site_mode") == "open":
                             st["site_mode"] = "private"
+                        s_changes.append(f"Hẹn mở {vn_time(st['site_open_at'])}" if st["site_open_at"] else "Bỏ lịch mở")
                     except (TypeError, ValueError):
                         return self._json({"error": "Thời gian mở không hợp lệ"}, 400)
+                if s_changes:
+                    append_audit(caller["label"], caller["role"], "Khoá Landing", ", ".join(s_changes), now)
             elif action == "reset":
                 sid = int(st.get("session_id") or 1) + 1
                 label = f"Phiên #{sid} · {vn_time(now)[11:16]} (reset)"
@@ -978,12 +1039,15 @@ class Handler(BaseHTTPRequestHandler):
                     "session": label,
                     "ua": "Đặt lại bộ đếm (giữ nguyên lịch sử quét)",
                 }])[-MAX_LOG:]
+                append_audit(caller["label"], caller["role"], "Reset bộ đếm", f"Tạo {label}", now)
             elif action == "rotate":
                 st["code"] = secrets.token_urlsafe(6)
                 st["prev_codes"] = []
+                append_audit(caller["label"], caller["role"], "Đổi mã QR", "Tạo mã QR mới (vô hiệu mã cũ)", now)
             elif action == "key-add":
                 label = str(body.get("label") or "").strip()[:40]
                 key = str(body.get("key") or "")
+                role = "owner" if body.get("role") == "owner" else "editor"
                 if not label:
                     return self._json({"error": "Cần đặt tên cho key"}, 400)
                 if len(key) < 6:
@@ -991,9 +1055,24 @@ class Handler(BaseHTTPRequestHandler):
                 h = hash_key(st, key)
                 if any(k["hash"] == h for k in st["admin_keys"]):
                     return self._json({"error": "Key này đã tồn tại"}, 409)
-                st["admin_keys"].append({"id": secrets.token_hex(4), "label": label, "hash": h})
+                st["admin_keys"].append({"id": secrets.token_hex(4), "label": label, "hash": h, "role": role})
+                append_audit(caller["label"], caller["role"], "Thêm key", f"{label} ({'Toàn quyền' if role == 'owner' else 'Chỉ sửa Thành viên'})", now)
+            elif action == "key-role":
+                kid = body.get("id")
+                role = body.get("role")
+                if role not in ("owner", "editor"):
+                    return self._json({"error": "Quyền không hợp lệ"}, 400)
+                target = next((k for k in st["admin_keys"] if k["id"] == kid), None)
+                if not target:
+                    return self._json({"error": "Không tìm thấy admin key này"}, 404)
+                if target.get("role") == "owner" and role != "owner":
+                    owners = [k for k in st["admin_keys"] if k.get("role") == "owner"]
+                    if len(owners) <= 1:
+                        return self._json({"error": "Phải giữ lại ít nhất 1 key Toàn quyền"}, 400)
+                target["role"] = role
+                append_audit(caller["label"], caller["role"], "Phân quyền", f"{target['label']} → {'Toàn quyền' if role == 'owner' else 'Chỉ sửa Thành viên'}", now)
             elif action in ("team-save", "team-photo", "team-photo-reset"):
-                return self.team_admin(action, body)
+                return self.team_admin(action, body, caller)
             elif action == "key-delete":
                 kid = body.get("id")
                 if len(st["admin_keys"]) <= 1:
@@ -1001,18 +1080,28 @@ class Handler(BaseHTTPRequestHandler):
                 target = next((k for k in st["admin_keys"] if k["id"] == kid), None)
                 if not target:
                     return self._json({"error": "Không tìm thấy admin key này"}, 404)
-                if caller["id"] != target["id"]:
-                    return self._json({"error": "Chỉ người đang đăng nhập bằng key này mới được phép xoá"}, 403)
+                is_self = caller["id"] == target["id"]
+                if not is_self and not is_owner:
+                    return self._json({"error": "Chỉ Toàn quyền hoặc chính chủ key mới được xoá"}, 403)
+                if target.get("role") == "owner":
+                    owners = [k for k in st["admin_keys"] if k.get("role") == "owner"]
+                    if len(owners) <= 1:
+                        return self._json({"error": "Phải giữ lại ít nhất 1 key Toàn quyền"}, 400)
                 confirm_key = str(body.get("confirm_key") or "")
                 if not confirm_key:
-                    return self._json({"error": "Cần nhập chính xác key muốn xoá để xác nhận"}, 400)
-                if not secrets.compare_digest(hash_key(st, confirm_key), target["hash"]):
-                    return self._json({"error": "Key xác nhận không khớp với key cần xoá"}, 403)
+                    return self._json({"error": "Cần nhập key xác nhận để xoá"}, 400)
+                ch = hash_key(st, confirm_key)
+                ok_match = secrets.compare_digest(ch, target["hash"]) or (is_owner and caller.get("hash") and secrets.compare_digest(ch, caller["hash"]))
+                if not ok_match:
+                    return self._json({"error": "Key xác nhận không đúng"}, 403)
                 st["admin_keys"] = [k for k in st["admin_keys"] if k["id"] != kid]
                 mark_admin_offline(kid, now)
+                append_audit(caller["label"], caller["role"], "Xoá key", f"Đã xoá key: {target['label']}", now)
                 STORE.save(st)
-                clr = {"Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"}
-                return self._send(200, json.dumps({"ok": True, "logged_out": True}, ensure_ascii=False).encode(), "application/json; charset=utf-8", clr)
+                if is_self:
+                    clr = {"Set-Cookie": f"{ADMIN_COOKIE}=; Max-Age=0; Path=/; HttpOnly; SameSite=Lax"}
+                    return self._send(200, json.dumps({"ok": True, "logged_out": True}, ensure_ascii=False).encode(), "application/json; charset=utf-8", clr)
+                return self._json({"ok": True, "logged_out": False})
             else:
                 return self._json({"error": "unknown action"}, 404)
             STORE.save(st)
@@ -1137,10 +1226,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def team_admin(self, action: str, body: dict):
+    def team_admin(self, action: str, body: dict, caller: dict | None = None):
         """Goi trong _lock. Luu thong tin thanh vien (key rieng, tach khoi state QR)."""
         team = load_team()
         by_id = {m["id"]: m for m in team}
+        who = (caller or {}).get("label", "Admin")
+        role = (caller or {}).get("role", "editor")
         if action == "team-save":
             cur_rev = team_rev(team)
             base_rev = str(body.get("base_rev") or "").strip()
@@ -1181,6 +1272,17 @@ class Handler(BaseHTTPRequestHandler):
                 if by_id[gone].get("photo_ver"):
                     STORE.delete(PHOTO_KEY + gone)
             STORE.put(TEAM_KEY, new)
+            changed = []
+            new_by_id = {m["id"]: m for m in new}
+            for mid_k, m_new in new_by_id.items():
+                if mid_k not in by_id:
+                    changed.append("+" + m_new["name"])
+                elif {k: by_id[mid_k].get(k) for k in ("name", "role", "position", "bio", "tasks")} != {k: m_new.get(k) for k in ("name", "role", "position", "bio", "tasks")}:
+                    changed.append("sửa " + m_new["name"])
+            for mid_k in set(by_id) - set(new_by_id):
+                changed.append("-" + by_id[mid_k].get("name", mid_k))
+            detail = (", ".join(changed) if changed else f"Lưu danh sách ({len(new)} thành viên)")
+            append_audit(who, role, "Sửa Thành viên", detail)
             return self._json({"ok": True, "members": public_team(new), "rev": team_rev(new)})
 
         mid = str(body.get("id") or "")
@@ -1194,9 +1296,11 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "Ảnh quá lớn"}, 413)
             STORE.put(PHOTO_KEY + mid, data)
             by_id[mid]["photo_ver"] = secrets.token_hex(4)
+            append_audit(who, role, "Đổi ảnh TV", f"Cập nhật ảnh: {by_id[mid].get('name', mid)}")
         else:  # team-photo-reset
             STORE.delete(PHOTO_KEY + mid)
             by_id[mid]["photo_ver"] = None
+            append_audit(who, role, "Khôi phục ảnh", f"Dùng ảnh gốc: {by_id[mid].get('name', mid)}")
         STORE.put(TEAM_KEY, team)
         return self._json({"ok": True, "members": public_team(team), "rev": team_rev(team)})
 
