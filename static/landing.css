@@ -917,6 +917,99 @@ body { font-size: 16.5px; }
 .arch-tab, .case-top, .spoiler-pill, .intro-skip { display: inline-flex; align-items: center; gap: 6px; }
 .case-top { display: flex; }
 
+/* =====================================================================
+   v29 — Nâng cỡ chữ toàn diện (ghi đè toàn bộ các kích thước 11-13px cũ)
+   ===================================================================== */
+body { font-size: 17px; }
+.motto-banner { font-size: 14.5px; }
+.chip { font-size: 13.5px; padding: 4px 12px; }
+.badge-version { font-size: 12.5px; }
+.btn { font-size: 15px; padding: 10px 16px; }
+.btn-sm { font-size: 13.5px; padding: 7px 12px; }
+.topbar .nav .btn-sm { font-size: 14px; padding: 8px 14px; }
+.topbar .brand .title { font-size: 17.5px; }
+.topbar .brand .subtitle { font-size: 12.5px; }
+
+.hero-sub { font-size: clamp(19px, 2.3vw, 24px); }
+.lead { font-size: 18px; line-height: 1.6; }
+.stat b { font-size: 22px; }
+.stat span { font-size: 13px; }
+.qr-card .card-head { font-size: 14.5px; }
+.meter-label { font-size: 13.5px; }
+.spoiler-pill { font-size: 14.5px; }
+.tips { font-size: 14.5px; line-height: 1.55; }
+
+.section-title { font-size: clamp(25px, 3.2vw, 34px); }
+.section-lead { font-size: 17px; line-height: 1.55; }
+.sub-title { font-size: 20px; }
+.kicker { font-size: 14.5px; }
+.tl-tag { font-size: 13.5px; }
+.tl-card p { font-size: 16px; line-height: 1.52; }
+
+.big-quote { font-size: clamp(19px, 2.4vw, 25px); }
+.pain-head { font-size: 13.5px; }
+.pain, .sol { font-size: 16.5px; line-height: 1.48; }
+.x-card .x-more > div { font-size: 15.5px; line-height: 1.55; }
+.case-top { font-size: 16.5px; }
+.ops { font-size: 14px; }
+.ops b { font-size: 17.5px; }
+.verdict { font-size: 14.5px; }
+
+.arch-tab { font-size: 15.5px; }
+.hud-log { font-size: 14.5px; line-height: 1.5; }
+.game-hint { font-size: 14px; }
+.hud-info-k { font-size: 12px; }
+.hud-info-t { font-size: 17.5px; }
+.hud-info ul { font-size: 14.5px; line-height: 1.5; }
+.hud-info-o { font-size: 13.5px; }
+.sys-lh { font-size: 15.5px; }
+.sys-lh code { font-size: 12.5px; }
+.sys-node b { font-size: 14.5px; }
+.sys-node small { font-size: 12.5px; }
+.sys-pop h3 { font-size: 17.5px; }
+.sys-pop dd { font-size: 14.5px; }
+.model-filter button { font-size: 14px; padding: 6px 14px; }
+.model-h h3 { font-size: 18px; }
+.model-h .file { font-size: 12.5px; }
+.status-tag { font-size: 12.5px; }
+.model-b .row { font-size: 15px; }
+.model-b .metrics i { font-size: 13px; }
+.model-note { font-size: 14px; }
+
+.feature h3, .step h3 { font-size: 18.5px; }
+.feature p, .step p { font-size: 16px; line-height: 1.52; }
+.member h3 { font-size: 17.5px; }
+.m-role { font-size: 13.5px; }
+.m-info-name { font-size: 17px; }
+.m-info-pos { font-size: 12.5px; }
+.m-info p { font-size: 14px; }
+.m-info li { font-size: 13.5px; }
+.footer-bar { font-size: 13.5px; }
+
+@media (max-width: 860px) {
+  body { font-size: 16px; }
+  .motto-banner { font-size: 13.5px; }
+  .chip { font-size: 13px; }
+  .hero-sub { font-size: 18px; }
+  .lead { font-size: 16.5px; }
+  .cta-row .btn { font-size: 14.5px; }
+  .stat b { font-size: 21px; }
+  .stat span { font-size: 13px; }
+  .section-title { font-size: 23.5px; }
+  .section-lead { font-size: 16px; }
+  .sub-title { font-size: 18px; }
+  .tl-card p, .feature p, .step p { font-size: 15.5px; }
+  .big-quote { font-size: 17px; }
+  .pain-row .pain, .pain-row .sol { font-size: 16px; }
+  .x-card .x-more > div { font-size: 15px; }
+  .arch-tab { font-size: 14px; padding: 9px 13px; }
+  .hud-btns .btn-sm { font-size: 13.5px; }
+  .hud-log { font-size: 13.5px; }
+  .game-hint { font-size: 13.5px; }
+  .model-filter button { font-size: 13.5px; }
+  .model-b .row { font-size: 14.5px; }
+}
+
 @media (max-width: 420px) {
   .cta-row { grid-template-columns: 1fr; }
   .qr-frame, .wait-box, .msg-box { max-width: 240px; }
