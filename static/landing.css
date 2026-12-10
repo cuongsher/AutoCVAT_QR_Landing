@@ -778,18 +778,14 @@ html, body { overflow-x: clip; }
 /* ---------- Tối ưu toàn diện giao diện điện thoại ---------- */
 @media (max-width: 860px) {
   .topbar { padding: 8px 0 6px; }
-  .topbar-inner { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .topbar-inner { flex-wrap: nowrap; gap: 8px; padding: 8px 12px; }
   .topbar .brand img { width: 32px; height: 32px; }
   .topbar .brand .title { font-size: 15px; }
   .topbar .brand .subtitle { font-size: 10.5px; }
-  /* Thanh điều hướng cuộn ngang gọn gàng thay vì ẩn sạch link */
-  .topbar .nav {
-    display: flex; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
-    scrollbar-width: none; gap: 6px; padding-bottom: 2px;
-  }
-  .topbar .nav::-webkit-scrollbar { display: none; }
-  .topbar .nav .btn-secondary { display: inline-flex; }
-  .topbar .nav .btn-sm { flex: none; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+  /* Trên điện thoại chỉ giữ duy nhất nút Quét QR cho gọn */
+  .topbar .nav { display: flex; width: auto; flex: none; gap: 0; }
+  .topbar .nav .btn-secondary { display: none; }
+  .topbar .nav .btn-sm { flex: none; padding: 7px 12px; font-size: 12.5px; white-space: nowrap; }
 
   .motto-banner { font-size: 12px; padding: 6px 10px; }
   .hero { gap: 20px; margin-top: 4px; }

@@ -7,7 +7,7 @@
 <meta name="description" content="M31 × AutoCVAT v2.23 bám sát paper PAL (CVPR 2026, arXiv:2605.10349): tách bạch ưu tiên chọn ảnh (difficulty · novelty · relevance · pal_score) và chất lượng/công sửa pre-label (quality_score · effort_proxy), chống lộ dữ liệu theo nhóm video. Team A-005 · Crack The Egg 2026.">
 <link rel="icon" href="/static/logo.png">
 <link rel="stylesheet" href="/static/style.css?v=4">
-<link rel="stylesheet" href="/static/landing.css?v=23">
+<link rel="stylesheet" href="/static/landing.css?v=24">
 <script>
   if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
   if (location.hash) history.replaceState(null, '', location.pathname + location.search);
@@ -149,7 +149,7 @@
         <span class="line"><span class="word hl">Correction</span> <span class="word">Estimator</span></span>
       </h1>
       <p class="hero-sub reveal">2 câu hỏi: <b class="mark">Ảnh nào đáng học (PAL)?</b> và <b class="mark">Ảnh nào tốn công sửa?</b></p>
-      <p class="lead reveal">Bám paper <b>PAL (CVPR 2026)</b>: xuất 3 chỉ số <b>difficulty · novelty · relevance</b> chọn ảnh train, tách bạch với <b>quality score / effort proxy</b> trong CVAT — trên dữ liệu chia nhóm video chống lộ dữ liệu.</p>
+      <p class="lead reveal">Bám paper <b>PAL (CVPR 2026)</b>: chấm điểm chọn ảnh train &amp; chất lượng pre-label trong CVAT, chống lộ dữ liệu.</p>
       <div class="cta-row reveal">
         <a class="btn btn-primary" href="#qr">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/></svg>
@@ -161,10 +161,10 @@
         </a>
       </div>
       <div class="stats reveal">
-        <div class="stat"><b><span data-count="10">0</span>k / 1k</b><span>Pool BDD train · Test val khóa SHA-256</span></div>
-        <div class="stat"><b><span data-count="4">0</span> vòng AL</b><span>250 ảnh/vòng · YOLO11s · 20 epoch</span></div>
-        <div class="stat"><b><span data-count="3">0</span> chỉ số</b><span>Difficulty · Novelty · Relevance</span></div>
-        <div class="stat"><b><span data-count="5">0</span> luồng</b><span>P1–P5 song song · Hợp đồng S1–S4</span></div>
+        <div class="stat"><b><span data-count="10">0</span>k / 1k</b><span>Pool train · Test khóa</span></div>
+        <div class="stat"><b><span data-count="4">0</span> vòng AL</b><span>250 ảnh · YOLO11s</span></div>
+        <div class="stat"><b><span data-count="3">0</span> chỉ số</b><span>Diff · Novelty · Rel</span></div>
+        <div class="stat"><b><span data-count="5">0</span> luồng</b><span>P1–P5 · S1–S4</span></div>
       </div>
     </div>
 
@@ -336,85 +336,84 @@
       <div class="tl-dot">1</div>
       <div class="card tl-card">
         <div class="tl-tag">Áp lực ngân sách</div>
-        <p>Trong thị giác máy tính &amp; xe tự hành, gán nhãn chiếm <b>50–80%</b> tổng chi phí dự án. Kỳ vọng: bật AI pre-label sẽ tiết kiệm 40–60%.</p>
+        <p>Gán nhãn chiếm <b>50–80%</b> chi phí dự án AI.</p>
       </div>
     </li>
     <li class="tl-item reveal">
       <div class="tl-dot">2</div>
       <div class="card tl-card">
-        <div class="tl-tag">Đổ 100% pre-label vào CVAT</div>
-        <p>Chạy detector trên lô ảnh đường phố (BDD100K + cam VN). Frame cao tốc ban ngày: car/bus khớp đẹp, annotator duyệt trong <b>3 giây</b>.</p>
+        <div class="tl-tag">Đổ 100% pre-label</div>
+        <p>Ban ngày đẹp: duyệt nhanh trong <b>3 giây</b>.</p>
       </div>
     </li>
     <li class="tl-item reveal">
       <div class="tl-dot danger">3</div>
       <div class="card tl-card">
-        <div class="tl-tag danger">Bẫy ở Job #402 lúc 22h</div>
-        <p>Đêm mưa, chói đèn, xe máy &lt;25px: detector đẻ <b>14 box rác</b> (FP), lệch viền (Loc) và sót người đi bộ (Silent FN). Annotator phải xóa từng box — chậm hơn cả vẽ mới.</p>
+        <div class="tl-tag danger">Bẫy Job #402 · 22h</div>
+        <p>Đêm mưa đẻ <b>14 box rác</b> + sót người — sửa lâu hơn vẽ mới.</p>
       </div>
     </li>
     <li class="tl-item reveal">
       <div class="tl-dot danger">4</div>
       <div class="card tl-card">
-        <div class="tl-tag danger">3 ngày sau: QA trả cả job</div>
-        <p>Không có phản hồi trước QA. Leader không có số đo trước khi giao việc để biết vì sao model sụt.</p>
+        <div class="tl-tag danger">QA trả cả job</div>
+        <p>Thiếu điểm đo trước khi giao việc để biết model sụt ở đâu.</p>
       </div>
     </li>
   </ol>
 
   <!-- ================= PROBLEM ================= -->
-  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Góp ý Mentor &amp; Hướng đi PAL v2.23</h2>
+  <h2 class="section-title reveal" id="problem"><span class="sec-no">02</span> Vấn đề &amp; Hướng đi PAL v2.23</h2>
   <blockquote class="big-quote reveal">
     <span class="q-mark">“</span>
-    Không trộn lẫn <s>ảnh đáng học</s> với <s>ảnh tốn công sửa</s>:
-    <b>tái lập đúng paper PAL (CVPR 2026) → tách bạch <code>pal_score</code> và <code>quality_score / effort_proxy</code> trên tập Test khóa SHA-256.</b>
+    Tách bạch <s>ảnh đáng học</s> và <s>ảnh tốn công sửa</s>:
+    <b>tái lập PAL (CVPR 2026) trên tập Test khóa SHA-256.</b>
   </blockquote>
 
-  <p class="hover-hint reveal">💡 Rê chuột (hoặc chạm trên điện thoại) vào từng thẻ để mở chi tiết kỹ thuật.</p>
   <div class="pain-grid">
-    <div class="pain-head reveal"><span>5 vấn đề Mentor nêu (07/12)</span><span></span><span>Giải pháp M31 v2.23 (PAL)</span></div>
+    <div class="pain-head reveal"><span>Vấn đề Mentor nêu</span><span></span><span>Giải pháp PAL v2.23</span></div>
     <div class="pain-row reveal">
       <div class="card pain x-card" tabindex="0">
-        <div class="x-head"><span>Chia ngẫu nhiên trên BDD val, chưa rõ nguồn checkpoint</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>2.000 ảnh dev trước đây lấy từ BDD val và <code>scene_id</code> là tên từng ảnh; <code>bdd10_best.pt</code> chưa có bằng chứng không học trên val → nguy cơ leakage &amp; overfit.</div></div>
+        <div class="x-head"><span>Nguy cơ lộ dữ liệu &amp; overfit</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>2.000 ảnh dev cũ lấy từ BDD val, chia ngẫu nhiên theo tên ảnh; <code>bdd10_best.pt</code> chưa xác minh nguồn train.</div></div>
       </div>
       <div class="arrow">➜</div>
       <div class="card sol x-card" tabindex="0">
-        <div class="x-head"><span><b>Bước 0 chống leakage:</b> Group Split + khóa Test SHA-256</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Nhóm theo <code>videoName</code> + gộp gần trùng <code>dHash ≤ 6</code>; Pool <b>10k</b> (BDD train) / Calib / Test <b>1k</b> (BDD val) khóa <code>test.lock.json</code>; thí nghiệm dùng <b>YOLO11s COCO</b> (Q5).</div></div>
+        <div class="x-head"><span><b>Group Split</b> + khóa Test SHA-256</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Nhóm theo <code>videoName</code> + <code>dHash ≤ 6</code>; Pool <b>10k</b> train / Test <b>1k</b> val khóa <code>test.lock.json</code>; dùng <b>YOLO11s COCO</b> (Q5).</div></div>
       </div>
     </div>
     <div class="pain-row reveal">
       <div class="card pain x-card" tabindex="0">
-        <div class="x-head"><span>Phạm vi quá rộng, chưa bám một paper cụ thể</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Ôm quá nhiều hạng mục (data mining, catalog…) và tự dò phương pháp nên khó kiểm chứng công bằng.</div></div>
+        <div class="x-head"><span>Phạm vi rộng, chưa bám paper</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Ôm nhiều nhánh (data mining, catalog…) và tự dò phương pháp nên khó kiểm chứng công bằng.</div></div>
       </div>
       <div class="arrow">➜</div>
       <div class="card sol x-card" tabindex="0">
-        <div class="x-head"><span><b>Bám sát PAL (CVPR 2026)</b> · trọng tâm <code>pedestrian × night</code></span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Giữ nguyên công thức <code>0.9·LIUS + 0.02·RCSP + 0.04·(CWIE+RCDI)</code> (Q9, không tinh chỉnh); thu hẹp báo cáo trọng tâm vào <code>pedestrian × night</code> (Q13).</div></div>
+        <div class="x-head"><span><b>Bám PAL (CVPR 2026)</b> · <code>pedestrian × night</code></span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Giữ nguyên công thức <code>0.9·LIUS + 0.02·RCSP + 0.04·(CWIE+RCDI)</code> (Q9); thu hẹp báo cáo trọng tâm vào <code>pedestrian × night</code> (Q13).</div></div>
       </div>
     </div>
     <div class="pain-row reveal">
       <div class="card pain x-card" tabindex="0">
-        <div class="x-head"><span>Chia K=10 cụm K-Means thiếu căn cứ khoa học</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Mentor hỏi: vì sao chọn 10 cụm chứ không phải 20/30, và chia xong thì làm gì tiếp?</div></div>
+        <div class="x-head"><span>Chia K=10 cụm thiếu căn cứ</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Không giải thích được vì sao chọn K=10 và không có bước xử lý tiếp theo sau khi chia cụm.</div></div>
       </div>
       <div class="arrow">➜</div>
       <div class="card sol x-card" tabindex="0">
-        <div class="x-head"><span><b>Bỏ K=10 tùy ý</b> → thay bằng <b>RCSP</b> (ViT Cosine)</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Phạt cosine similarity ViT theo thứ hạng LIUS để đảm bảo đa dạng; trực quan hóa bằng <b>Fig. 2</b> (ranh giới CLC) &amp; <b>Fig. 3</b> (không gian LIUS).</div></div>
+        <div class="x-head"><span><b>Bỏ K=10</b> → dùng <b>RCSP</b> (ViT Cosine)</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Phạt cosine similarity ViT theo thứ hạng LIUS để đảm bảo đa dạng; trực quan hóa bằng <b>Fig. 2</b> &amp; <b>Fig. 3</b>.</div></div>
       </div>
     </div>
     <div class="pain-row reveal">
       <div class="card pain x-card" tabindex="0">
-        <div class="x-head"><span>Chưa tách rõ <code>quality_score / effort_level</code>, dễ ngộ nhận skip</span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>Entropy thấp xảy ra cả khi box chắc chắn đúng (<code>p_tp ≈ 1</code>) lẫn chắc chắn sai (<code>p_tp ≈ 0</code>) → suy ra “điểm thấp thì skip” là sai.</div></div>
+        <div class="x-head"><span>Chưa tách <code>quality / effort</code>, dễ nhầm skip</span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>Entropy thấp xảy ra cả khi box chắc chắn đúng (<code>p_tp ≈ 1</code>) lẫn chắc chắn sai (<code>p_tp ≈ 0</code>).</div></div>
       </div>
       <div class="arrow">➜</div>
       <div class="card sol x-card" tabindex="0">
-        <div class="x-head"><span><b>Tách 2 nhóm đầu ra</b> · không có nhánh tự <code>skip</code></span><i class="x-ico">+</i></div>
-        <div class="x-more"><div>(1) <code>difficulty · novelty · relevance · pal_score · priority_level</code> cho AL; (2) <code>quality_score · expected_fp · effort_proxy</code> cho CVAT — chỉ bật <code>effort_level</code> khi <b>ρ ≥ 0.5, p &lt; 0.01</b> (Q11).</div></div>
+        <div class="x-head"><span><b>Tách 2 đầu ra</b> · không tự <code>skip</code></span><i class="x-ico">+</i></div>
+        <div class="x-more"><div>(1) <code>difficulty · novelty · relevance · pal_score</code> cho AL; (2) <code>quality_score · effort_proxy</code> cho CVAT — chỉ bật <code>effort_level</code> khi <b>ρ ≥ 0.5, p &lt; 0.01</b> (Q11).</div></div>
       </div>
     </div>
   </div>
@@ -422,8 +421,8 @@
   <div class="tips x-card reveal" tabindex="0" style="margin-top:14px">
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
     <div style="flex:1">
-      <div class="x-head"><b>Tách bạch PAL gốc (Bước 5) &amp; Biến thể ứng dụng CVAT (Mục 2.9)</b><i class="x-ico">+</i></div>
-      <div class="x-more"><div style="margin-top:6px">Thí nghiệm AL (Random · Entropy · PAL, 4 vòng × 250 ảnh, 20 epoch) dùng <b>PAL gốc</b> theo paper (mục 2.8, không tinh chỉnh). Phần chấm từng ảnh trong CVAT dùng <b>biến thể ứng dụng</b> (<code>novelty = 1 − max cos</code> so với tập đã gán nhãn) và không dùng để tuyên bố tái lập nguyên bản PAL. Mọi ngưỡng chỉ chọn trên <b>Calib</b>; mọi số liệu cũ gắn 1 trong 3 trạng thái kiểm tra leakage.</div></div>
+      <div class="x-head"><b>PAL gốc (AL) vs Biến thể CVAT (Mục 2.9)</b><i class="x-ico">+</i></div>
+      <div class="x-more"><div style="margin-top:6px">Thí nghiệm AL (Random · Entropy · PAL, 4 vòng × 250 ảnh, 20 epoch) dùng <b>PAL gốc</b> (không tinh chỉnh). Chấm từng ảnh trong CVAT dùng <b>biến thể ứng dụng</b> (<code>novelty = 1 − max cos</code> so với tập đã gán nhãn). Mọi ngưỡng chỉ chọn trên <b>Calib</b>.</div></div>
     </div>
   </div>
 
@@ -492,7 +491,7 @@
         <button class="btn btn-secondary btn-sm" id="h-view" title="Chuyển góc nhìn Bám theo / Toàn cảnh">🗺 Toàn cảnh</button>
       </div>
       <div class="hud-log" id="h-log">Đang mở màn…</div>
-      <div class="game-hint">Bấm vào từng khối / ống / lâu đài để xem trạm đó làm gì. Bản 2D: vuốt ngang để xem cả màn chơi. Bản 3D: kéo để xoay, cuộn hoặc chụm hai ngón để phóng to, chuột phải hoặc hai ngón để dịch.</div>
+      <div class="game-hint">Bấm vào từng trạm để xem chi tiết · kéo để xoay 3D.</div>
     </div>
   </div>
 
@@ -506,7 +505,7 @@
   <div class="arch-pane" data-pane="models" role="tabpanel" hidden>
     <div class="model-filter" id="model-filter"></div>
     <div class="models" id="models"></div>
-    <p class="model-note"><b>Kỷ luật kiểm chứng v2.23 (Q9–Q17):</b> Không tinh chỉnh hệ số PAL (<code>α=0.9, β=0.04, γ=0.02</code>) trên Test; <code>effort_level</code> chỉ bật khi đạt <b>Spearman ρ ≥ 0.5, p &lt; 0.01</b> so với <code>B_full</code> (matcher T-04 primary); mọi điểm chưa chạy ghi <code>null/not_run</code>. ObjectLab (Cleanlab), seed 2–3, ablation GUIDE đầy đủ, PPAL đầy đủ và M31 Hub được xếp sang đợt mở rộng ngày 10/12 (Q17).</p>
+    <p class="model-note"><b>Kỷ luật v2.23:</b> Không tinh chỉnh hệ số PAL trên Test; <code>effort_level</code> chỉ bật khi <b>ρ ≥ 0.5, p &lt; 0.01</b>; ObjectLab &amp; seed 2–3 dời sang 10/12 (Q17).</p>
   </div>
 
   <!-- ================= PLATFORM ================= -->
@@ -553,14 +552,14 @@
   <!-- ================= INSTALL ================= -->
   <h2 class="section-title reveal" id="install"><span class="sec-no">05</span> Cài đặt trong 3 bước</h2>
   <div class="steps">
-    <div class="card step reveal"><h3>Chuẩn bị Python</h3><p>Cài Python 3.10+ và tick <b>Add Python to PATH</b>. Clone kho mã nguồn từ mã QR phía trên.</p></div>
-    <div class="card step reveal"><h3>Cài đặt 1-click</h3><p>Chạy <code>Install_AutoCVAT.bat</code> để tạo môi trường, tải model và khởi động AI Server.</p></div>
-    <div class="card step reveal"><h3>Nạp Extension</h3><p>Mở <code>chrome://extensions</code>, bật Developer mode, <b>Load unpacked</b> thư mục <code>AutoCVAT_Extension</code>.</p></div>
+    <div class="card step reveal"><h3>1. Python &amp; Mã nguồn</h3><p>Cài Python 3.10+ và clone repo từ mã QR.</p></div>
+    <div class="card step reveal"><h3>2. Cài đặt 1-click</h3><p>Chạy <code>Install_AutoCVAT.bat</code> để khởi động AI Server.</p></div>
+    <div class="card step reveal"><h3>3. Nạp Extension</h3><p>Load unpacked <code>AutoCVAT_Extension</code> trên Chrome.</p></div>
   </div>
 
   <!-- ================= TEAM ================= -->
   <h2 class="section-title reveal" id="team"><span class="sec-no">06</span> Thành viên Team A-005</h2>
-  <p class="section-lead reveal">Rê chuột (hoặc chạm) vào từng thẻ để xem vai trò và đầu việc trong M31.</p>
+  <p class="section-lead reveal">Rê chuột hoặc chạm vào từng thẻ để xem vai trò.</p>
   <div class="team">{{TEAM}}
   </div>
 
@@ -571,6 +570,6 @@
 </main>
 
 <script src="/static/landing.js?v=28"></script>
-<script src="/static/arch.js?v=33"></script>
+<script src="/static/arch.js?v=34"></script>
 </body>
 </html>
