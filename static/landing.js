@@ -170,7 +170,7 @@
       }
       if (msg) {
         if (p < 30) msg.textContent = 'Đang nạp M31 Engine…';
-        else if (p < 65) msg.textContent = 'Khởi động AutoCVAT + YOLO26s…';
+        else if (p < 65) msg.textContent = 'Khởi động AutoCVAT + PAL v2.23…';
         else if (p < 95) msg.textContent = 'Đuổi bắt frame lỗi… 🍄';
         else msg.textContent = 'Sẵn sàng đập trứng! 🔨';
       }
@@ -656,6 +656,14 @@
       }, 1400);
 
       TEL.flushNow = () => send(true);
+
+      // Chạm để mở/đóng thẻ chi tiết (.x-card) trên điện thoại / cảm ứng (hoặc click bàn phím)
+      document.addEventListener('click', (e) => {
+        const xc = e.target.closest('.x-card');
+        if (!xc || e.target.closest('a, button')) return;
+        xc.classList.toggle('is-open');
+        if (window.__m31Haptic) window.__m31Haptic.light();
+      });
 
       // Ghi nhận các nút chính người dùng bấm trên trang
       document.addEventListener('click', (e) => {

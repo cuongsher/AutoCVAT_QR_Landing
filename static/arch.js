@@ -1046,14 +1046,16 @@
   function buildModels() {
     const host = $('models'); if (!host) return;
     host.innerHTML = MODELS.map((m) => `
-      <article class="card model g-${m.g}" data-g="${m.g}">
-        <div class="model-h"><span class="grp">${esc(m.grp)}</span><h3>${esc(m.name)}</h3><span class="file">${esc(m.file)}</span></div>
+      <article class="card model x-card g-${m.g}" data-g="${m.g}" tabindex="0">
+        <div class="model-h"><div class="x-head"><span class="grp">${esc(m.grp)}</span><i class="x-ico">+</i></div><h3>${esc(m.name)}</h3><span class="file">${esc(m.file)}</span></div>
         <div class="model-b">
           <span class="status-tag ${m.status[0]}">${esc(m.status[1])}</span>
-          <div class="row"><span>Vai trò</span><div>${esc(m.role)}</div></div>
-          <div class="row"><span>Vào → ra</span><div>${esc(m.io)}</div></div>
-          <div class="row"><span>Thông số</span><div>${esc(m.params)}</div></div>
+          <p class="model-role">${esc(m.role)}</p>
           <div class="metrics">${m.metrics.map((x) => `<i>${esc(x)}</i>`).join('')}</div>
+          <div class="x-more"><div class="model-extra">
+            <div class="row"><span>Vào → ra</span><div>${esc(m.io)}</div></div>
+            <div class="row"><span>Thông số</span><div>${esc(m.params)}</div></div>
+          </div></div>
         </div>
       </article>`).join('');
     const f = $('model-filter');

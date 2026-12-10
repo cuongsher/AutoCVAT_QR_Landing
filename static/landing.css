@@ -737,3 +737,120 @@ main.wrap { padding-top: 12px; }
 .sys-pop-x { position: absolute; top: 4px; right: 8px; border: 0; background: none; font: inherit; font-size: 20px; cursor: pointer; }
 .sys-pop-hint { margin-top: 8px; font-size: 11px; color: var(--muted-2); font-weight: 700; }
 .sys-node.is-on { background: var(--yellow); transform: translate(-2px,-2px); box-shadow: 4px 4px 0 var(--ink); }
+
+/* =====================================================================
+   v23 — Hover/Tap Expand Cards (.x-card) + Mobile Optimization
+   ===================================================================== */
+html, body { overflow-x: clip; }
+.hover-hint { font-size: 12.5px; font-weight: 700; color: var(--muted); margin: -12px 0 12px; }
+
+/* Thẻ mở rộng mượt bằng grid-template-rows khi hover (desktop) hoặc chạm (mobile) */
+.x-card { cursor: pointer; position: relative; transition: transform .18s ease, box-shadow .18s ease, background-color .18s ease; }
+.x-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.x-head > span, .x-head > h3, .x-head > b { flex: 1; min-width: 0; }
+.x-ico {
+  flex: none; width: 22px; height: 22px; border-radius: 50%;
+  display: grid; place-items: center; font-style: normal; font-size: 14px; font-weight: 900; line-height: 1;
+  background: #fff; color: var(--ink); border: 1.5px solid var(--ink); box-shadow: 1.5px 1.5px 0 var(--ink);
+  transition: transform .24s cubic-bezier(.2,.8,.2,1), background .18s;
+}
+.x-more {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows .28s cubic-bezier(.2,.8,.2,1), opacity .22s ease;
+}
+.x-more > * { overflow: hidden; }
+.x-card .x-more > div { font-size: 13px; font-weight: 600; color: #334155; line-height: 1.5; }
+.pain.x-card .x-more > div, .sol.x-card .x-more > div { margin-top: 8px; padding-top: 8px; border-top: 1.5px dashed rgba(15,23,42,.22); }
+.feature.x-card .x-sub { margin-top: 8px; padding-top: 8px; border-top: 1.5px dashed #cbd5e1; }
+.model-role { font-size: 13px; color: #334155; line-height: 1.45; margin: 0; }
+.model-extra { display: grid; gap: 7px; margin-top: 8px; padding-top: 8px; border-top: 1.5px dashed #cbd5e1; }
+
+@media (hover: hover) {
+  .x-card:hover .x-more, .x-card:focus-within .x-more { grid-template-rows: 1fr; opacity: 1; }
+  .x-card:hover .x-ico, .x-card:focus-within .x-ico { transform: rotate(45deg); background: var(--yellow); }
+  .pain.x-card:hover, .sol.x-card:hover { transform: translate(-2px, -2px); box-shadow: 5px 5px 0 var(--ink); }
+  .model.x-card:hover { transform: translate(-2px, -3px); box-shadow: 6px 7px 0 var(--ink); }
+}
+.x-card.is-open .x-more { grid-template-rows: 1fr; opacity: 1; }
+.x-card.is-open .x-ico { transform: rotate(45deg); background: var(--yellow); }
+.x-card.is-open { box-shadow: 5px 5px 0 var(--ink); }
+
+/* ---------- Tối ưu toàn diện giao diện điện thoại ---------- */
+@media (max-width: 860px) {
+  .topbar { padding: 8px 0 6px; }
+  .topbar-inner { flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+  .topbar .brand img { width: 32px; height: 32px; }
+  .topbar .brand .title { font-size: 15px; }
+  .topbar .brand .subtitle { font-size: 10.5px; }
+  /* Thanh điều hướng cuộn ngang gọn gàng thay vì ẩn sạch link */
+  .topbar .nav {
+    display: flex; width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch;
+    scrollbar-width: none; gap: 6px; padding-bottom: 2px;
+  }
+  .topbar .nav::-webkit-scrollbar { display: none; }
+  .topbar .nav .btn-secondary { display: inline-flex; }
+  .topbar .nav .btn-sm { flex: none; padding: 6px 10px; font-size: 12px; white-space: nowrap; }
+
+  .motto-banner { font-size: 12px; padding: 6px 10px; }
+  .hero { gap: 20px; margin-top: 4px; }
+  .hero-title { font-size: clamp(28px, 8.2vw, 40px); letter-spacing: -.5px; }
+  .hero-title .hl { border-width: 2.5px; box-shadow: 3px 3px 0 var(--ink); padding: 0 7px; }
+  .hero-sub { font-size: 15.5px; line-height: 1.45; }
+  .lead { font-size: 14.5px; line-height: 1.55; }
+  .cta-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .cta-row .btn { width: 100%; justify-content: center; padding: 10px 10px; font-size: 13px; }
+  .stats { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .stat { padding: 10px 12px; }
+  .stat b { font-size: 19px; }
+  .stat span { font-size: 11px; }
+
+  .marquee { margin: 24px -14px 0; transform: none; }
+  .marquee-track span { font-size: 13px; padding: 7px 12px; }
+  .marquee-track span::after { margin-left: 24px; }
+
+  .section-title { margin-top: 42px; font-size: 21px; }
+  .sec-no { min-width: 36px; height: 30px; font-size: 14px; }
+  .section-lead { font-size: 13.5px; margin-bottom: 14px; }
+  .sub-title { font-size: 16px; margin: 24px 0 10px; }
+
+  .story-intro { gap: 14px; margin-bottom: 18px; }
+  .story-h { font-size: 20px; }
+  .timeline { gap: 12px; }
+  .tl-item { padding-top: 38px; }
+  .tl-dot { width: 32px; height: 32px; font-size: 13px; }
+  .tl-card { padding: 12px 14px; }
+
+  .big-quote { padding: 16px 14px 16px 46px; font-size: 15px; line-height: 1.48; box-shadow: 4px 4px 0 var(--ink); margin-bottom: 18px; }
+  .q-mark { font-size: 56px; left: 8px; top: 2px; -webkit-text-stroke: 2px var(--ink); }
+  .pain, .sol { padding: 10px 12px; font-size: 13.5px; }
+  .arrow { font-size: 16px; padding: 0; line-height: 1; }
+
+  /* Tabs & Game trên điện thoại */
+  .arch-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; padding-bottom: 4px; gap: 6px; }
+  .arch-tabs::-webkit-scrollbar { display: none; }
+  .arch-tab { flex: none; white-space: nowrap; font-size: 12.5px; padding: 8px 12px; }
+  .game { height: 320px; box-shadow: 4px 4px 0 var(--ink); }
+  .game-ctrl { gap: 8px; margin-top: 10px; }
+  .hud-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .hud-btns .btn-sm { width: 100%; justify-content: center; padding: 8px 8px; font-size: 12px; }
+  .hud-log { font-size: 11.5px; padding: 7px 10px; line-height: 1.45; }
+  .game-hint { font-size: 11.5px; line-height: 1.4; }
+  .game-sfx-btn { width: 34px; height: 34px; font-size: 16px; right: 8px; bottom: 8px; }
+
+  .grid-3, .steps { grid-template-columns: 1fr; gap: 12px; }
+  .feature, .step, .case { padding: 14px; }
+  .case-top { margin: -14px -14px 4px; }
+  .model-filter { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px; }
+  .model-filter::-webkit-scrollbar { display: none; }
+  .model-filter button { flex: none; white-space: nowrap; font-size: 12px; padding: 5px 10px; }
+  .model-b .row { grid-template-columns: 74px 1fr; font-size: 12.5px; }
+  .sys-pop { max-width: calc(100vw - 36px); }
+}
+
+@media (max-width: 420px) {
+  .cta-row { grid-template-columns: 1fr; }
+  .qr-frame, .wait-box, .msg-box { max-width: 240px; }
+  .cd b { min-width: 46px; font-size: 24px; padding: 6px 2px; }
+  .team { gap: 10px; }
+  .member { padding: 12px 10px 14px; }
+}
