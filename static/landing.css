@@ -904,6 +904,19 @@ body { font-size: 16.5px; }
   .game-hint { font-size: 12.5px; }
 }
 
+/* =====================================================================
+   v27 — Inline SVG Icon System (.ic)
+   ===================================================================== */
+.ic {
+  width: 1.08em; height: 1.08em; display: inline-block; vertical-align: -0.18em; flex: none;
+  stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round;
+}
+.msg-icon .ic { width: 34px; height: 34px; vertical-align: middle; }
+.arrow .ic { width: 26px; height: 26px; vertical-align: middle; }
+.game-sfx-btn .ic { width: 19px; height: 19px; vertical-align: middle; }
+.arch-tab, .case-top, .spoiler-pill, .intro-skip { display: inline-flex; align-items: center; gap: 6px; }
+.case-top { display: flex; }
+
 @media (max-width: 420px) {
   .cta-row { grid-template-columns: 1fr; }
   .qr-frame, .wait-box, .msg-box { max-width: 240px; }

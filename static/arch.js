@@ -330,17 +330,18 @@
     const clouds = [{ x: 120, y: 58, s: 1.2 }, { x: 420, y: 40, s: 0.9 }, { x: 700, y: 70, s: 1.1 }, { x: 980, y: 46, s: 1 }];
 
     // ---- nhãn HTML (hỗ trợ tiếng Việt, sắc nét trên điện thoại) ----
+    const ic = (name) => `<svg class="ic"><use href="#ic-${name}"/></svg>`;
     const LABELS = [
-      { id: 'input', x: IN_X, y: G - 52, html: '📥 Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>' },
+      { id: 'input', x: IN_X, y: G - 52, html: `${ic('inbox')} Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>` },
       { id: 'detector', x: 170, y: 194, html: '① YOLO11s + Pre-NMS<small>S1 · ViT Embed (S4)</small>' },
       { id: 'guards', x: GATE_X, y: G - 62, html: '② CLC (3 tham số)<small>p_tp · fallback 20/5</small>' },
       { id: 'estimator', x: 420, y: 194, html: '③ LIUS &amp; Budget<small>difficulty · r_c, b_c</small>' },
       { id: 'conformal', x: 540, y: 194, html: '④ GUIDE (d = 0.1)<small>CWIE · RCDI · RCSP</small>' },
       { id: 'router', x: ROUTER_X, y: G - 70, html: '⑤ Tách 2 đầu ra (S2)<small>pal_score · effort_proxy</small>', cls: 'dark' },
-      { id: 'full', x: 905, y: G - 118, html: '▲ LOW<small>vẫn review · không skip</small>', cls: 'full' },
-      { id: 'hybrid', x: 880, y: G - 62, html: '◆ MEDIUM<small>review theo quality</small>', cls: 'hy' },
-      { id: 'manual', x: 760, y: G - 4, html: '▼ HIGH · TRAIN<small>chọn vào vòng AL</small>', cls: 'man' },
-      { id: 'cvat', x: CASTLE_X, y: G - 160, html: '🏰 CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>' },
+      { id: 'full', x: 905, y: G - 118, html: 'LOW<small>vẫn review · không skip</small>', cls: 'full' },
+      { id: 'hybrid', x: 880, y: G - 62, html: 'MEDIUM<small>review theo quality</small>', cls: 'hy' },
+      { id: 'manual', x: 760, y: G - 4, html: 'HIGH · TRAIN<small>chọn vào vòng AL</small>', cls: 'man' },
+      { id: 'cvat', x: CASTLE_X, y: G - 160, html: `${ic('castle')} CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>` },
     ];
     const labelEls = LABELS.map((L) => {
       const el = document.createElement('div');
@@ -589,7 +590,7 @@
       } });
       // tách luồng bằng bậc thang gạch
       if (s.route === 'manual') {
-        Q_.push({ type: 'do', fn: () => { showInfo('manual', true); log(`<b>#${c.id}</b> ▼ Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`); } });
+        Q_.push({ type: 'do', fn: () => { showInfo('manual', true); log(`<b>#${c.id}</b> Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`); } });
         Q_.push({ type: 'walk', to: LANE_END + 8 });
       } else {
         Q_.push({ type: 'walk', to: 672 });
@@ -601,7 +602,7 @@
           Q_.push({ type: 'jump', to: STEPS[2].x, y1: STEPS[2].top, h: 22, dur: 0.55 });
           Q_.push({ type: 'jump', to: 848, y1: LANES.full.y, h: 16, dur: 0.48 });
         }
-        Q_.push({ type: 'do', fn: () => { showInfo(s.route, true); log(`<b>#${c.id}</b> ${s.route === 'full' ? '▲ Nhánh LOW: không tự skip — vẫn đưa vào review (quality ' + s.qual + ')' : '◆ Nhánh MEDIUM: review theo quality_score = ' + s.qual + ' & effort_proxy'}.`); } });
+        Q_.push({ type: 'do', fn: () => { showInfo(s.route, true); log(`<b>#${c.id}</b> ${s.route === 'full' ? 'Nhánh LOW: không tự skip — vẫn đưa vào review (quality ' + s.qual + ')' : 'Nhánh MEDIUM: review theo quality_score = ' + s.qual + ' & effort_proxy'}.`); } });
         Q_.push({ type: 'walk', to: LANE_END + 8 });
       }
       Q_.push({ type: 'enter', fn: () => finish(c) });
@@ -624,7 +625,7 @@
         pop(CASTLE_X - 30, LANES[s.route].y - 30, badge, '#fde68a');
       }
       showInfo('cvat', true);
-      log(`<b>#${c.id}</b> 🏰 Hoàn tất S2 → <b>${ROUTE_NAME[s.route]}</b> · <code>pal_score=${s.pal}</code> · <code>quality_score=${s.qual}</code> · <code>expected_fp=${s.efp}</code>.`);
+      log(`<b>#${c.id}</b> ${ic('castle')} Hoàn tất S2 → <b>${ROUTE_NAME[s.route]}</b> · <code>pal_score=${s.pal}</code> · <code>quality_score=${s.qual}</code> · <code>expected_fp=${s.efp}</code>.`);
       return { badge };
     }
     const now = () => (performance.now() - t0) / 1000;
@@ -754,18 +755,18 @@
     function updateViewBtn() {
       const v = mode3d && three ? three.view : view2d;
       $('h-view').hidden = false;
-      $('h-view').textContent = v === 'chase' ? '🗺 Toàn cảnh' : '🎥 Bám theo';
+      $('h-view').innerHTML = v === 'chase' ? `${ic('map')} Toàn cảnh` : `${ic('video')} Bám theo`;
     }
     function onSpawn() { counts.total++; bumpStat('h-total', counts.total); return ++seq; }
     async function set3d(on) {
       if (on && !three) {
         if (loading3d) return;
-        loading3d = true; $('h-3d').textContent = '⏳ Đang tải 3D…';
+        loading3d = true; $('h-3d').innerHTML = `${ic('clock')} Đang tải 3D…`;
         try {
-          const mod = await import('/static/runner3d.js?v=16');
+          const mod = await import('/static/runner3d.js?v=17');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) {
-          console.error(err); loading3d = false; $('h-3d').textContent = '🧊 Xem 3D';
+          console.error(err); loading3d = false; $('h-3d').innerHTML = `${ic('cube')} Xem 3D`;
           if (window.__m31Telemetry && !window.__m31Telemetry.err) window.__m31Telemetry.err = '3D load fail: ' + (err && err.message || err);
           log('Không tải được chế độ 3D (cần Internet để tải Three.js). Vẫn xem được bản 2D.'); return;
         }
@@ -775,7 +776,7 @@
       box.classList.toggle('is-3d', on);
       canvas.hidden = on; layer.hidden = on; if (three) three.show(on);
       chars.length = 0; autoT = 0.4;
-      $('h-3d').textContent = on ? '🕹 Xem 2D' : '🧊 Xem 3D';
+      $('h-3d').innerHTML = on ? `${ic('layers')} Xem 2D` : `${ic('cube')} Xem 3D`;
       updateViewBtn();
       resize();
     }
@@ -842,12 +843,12 @@
     const sfxBtn = $('h-sfx');
     if (sfxBtn) sfxBtn.onclick = () => {
       const on = sfx.toggle();
-      sfxBtn.textContent = on ? '🔊' : '🔇';
+      sfxBtn.innerHTML = ic(on ? 'vol' : 'vol-x');
       sfxBtn.classList.toggle('is-muted', !on);
     };
     // mặc định mở bản 3D khi khu vực sắp hiện ra (nếu máy hỗ trợ WebGL)
     if (hasGL) new IntersectionObserver((es, ob) => { if (es[0].isIntersecting) { ob.disconnect(); if (!userPicked) set3d(true); } }, { rootMargin: '400px' }).observe(box);
-    $('h-auto').onclick = () => { sfx.click(); auto = !auto; $('h-auto').textContent = auto ? '⏸ Tự động' : '▶ Tự động'; };
+    $('h-auto').onclick = () => { sfx.click(); auto = !auto; $('h-auto').innerHTML = auto ? `${ic('pause')} Tự động` : `${ic('play')} Tự động`; };
 
     new ResizeObserver(resize).observe(box);
     new IntersectionObserver((es) => { visible = es[0].isIntersecting; last = performance.now(); sfx.syncBgm(); }, { threshold: 0.05 }).observe(box);

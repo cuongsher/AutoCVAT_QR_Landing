@@ -105,7 +105,8 @@
     const skip = $('intro-skip');
     if (skip) skip.addEventListener('click', () => { trackClick('Bỏ qua intro', true); close(); });
 
-    const POP_WORDS = ['+12% 🔨', 'BỘP! 💥', 'NỨT RỒI!', 'NHANH NỮA!', '+12% ⚡'];
+    const ic = (name) => `<svg class="ic"><use href="#ic-${name}"/></svg>`;
+    const POP_WORDS = ['+12%!', 'BỘP!', 'NỨT RỒI!', 'NHANH NỮA!', '+12%!'];
     function tapEgg() {
       if (closed || smashed) return;
       taps++;
@@ -135,7 +136,7 @@
         tapFx.appendChild(el);
         setTimeout(() => el.remove(), 580);
       }
-      if (tapHint) tapHint.textContent = `🔨 Đã gõ ${taps} lần — tiếp tục bấm để đập nhanh!`;
+      if (tapHint) tapHint.innerHTML = `${ic('hammer')} Đã gõ ${taps} lần — tiếp tục bấm để đập nhanh!`;
     }
     const hapticLayer = $('intro-haptic-layer');
     if (hapticLayer) {
@@ -171,15 +172,15 @@
       if (msg) {
         if (p < 30) msg.textContent = 'Đang nạp M31 Engine…';
         else if (p < 65) msg.textContent = 'Khởi động AutoCVAT + PAL v2.23…';
-        else if (p < 95) msg.textContent = 'Đuổi bắt frame lỗi… 🍄';
-        else msg.textContent = 'Sẵn sàng đập trứng! 🔨';
+        else if (p < 95) msg.textContent = 'Đuổi bắt frame lỗi…';
+        else msg.innerHTML = `Sẵn sàng đập trứng! ${ic('hammer')}`;
       }
       if (progress < 1) {
         requestAnimationFrame(step);
       } else {
         smashed = true;
         if (taps > 0) { knockSfx(true); HAPTIC.heavy(); }
-        if (msg) msg.textContent = 'CRACK THE EGG! 🥚💥';
+        if (msg) msg.innerHTML = `${ic('sparkles')} CRACK THE EGG!`;
         splash.classList.add('is-smash');
 
         const qs = new URLSearchParams(location.search);
@@ -194,13 +195,13 @@
               repoBtn.href = repoUrl;
               repoBtn.target = '_blank';
               repoBtn.rel = 'noopener';
-              repoBtn.textContent = '💻 Mở kho mã nguồn GitHub';
+              repoBtn.innerHTML = `${ic('code')} Mở kho mã nguồn GitHub`;
               repoBtn.className = 'btn btn-primary btn-block';
               $('choice-info').className = 'btn btn-secondary btn-block';
               repoBtn.addEventListener('click', () => trackClick('Chọn:Mã nguồn GitHub', true));
             } else {
               repoBtn.href = '#qr';
-              repoBtn.textContent = '💻 Xem mã nguồn (Quét QR)';
+              repoBtn.innerHTML = `${ic('code')} Xem mã nguồn (Quét QR)`;
               repoBtn.addEventListener('click', (e) => {
                 e.preventDefault();
                 trackClick('Chọn:QR mã nguồn', true);
@@ -341,7 +342,9 @@
   function setRevealed(on) {
     revealed = on;
     if (on) TEL.qrReveal = true;
-    $('qr-toggle').textContent = on ? '🙈 Ẩn mã QR' : '👁 Hiện mã QR';
+    $('qr-toggle').innerHTML = on
+      ? '<svg class="ic"><use href="#ic-eye-off"/></svg> Ẩn mã QR'
+      : '<svg class="ic"><use href="#ic-eye"/></svg> Hiện mã QR';
     if (on) {
       loadQr();
       qrFrame.classList.remove('is-hidden');
@@ -363,10 +366,10 @@
   }
 
   const MSG = {
-    scanned: ['✓', 'Bạn đã quét mã rồi', 'Mỗi thiết bị chỉ được quét một lần — nhường lượt cho người khác nhé!', 'done'],
-    full:    ['⛔', 'Đã hết lượt quét', 'Mã QR đã đạt giới hạn số người quét.', 'off'],
-    closed:  ['⏸', 'Mã QR đang tạm đóng', 'Ban tổ chức đã tạm khoá mã. Quay lại sau nhé.', 'off'],
-    expired: ['⌛', 'Phiên quét đã kết thúc', 'Thời gian mở mã đã hết. Cảm ơn bạn đã quan tâm M31!', 'off'],
+    scanned: ['<svg class="ic"><use href="#ic-check"/></svg>', 'Bạn đã quét mã rồi', 'Mỗi thiết bị chỉ được quét một lần — nhường lượt cho người khác nhé!', 'done'],
+    full:    ['<svg class="ic"><use href="#ic-ban"/></svg>', 'Đã hết lượt quét', 'Mã QR đã đạt giới hạn số người quét.', 'off'],
+    closed:  ['<svg class="ic"><use href="#ic-pause"/></svg>', 'Mã QR đang tạm đóng', 'Ban tổ chức đã tạm khoá mã. Quay lại sau nhé.', 'off'],
+    expired: ['<svg class="ic"><use href="#ic-clock"/></svg>', 'Phiên quét đã kết thúc', 'Thời gian mở mã đã hết. Cảm ơn bạn đã quan tâm M31!', 'off'],
   };
   const LABEL = {
     open: ['online', 'Đang mở'], scheduled: ['', 'Sắp mở'], full: ['offline', 'Hết lượt'],
@@ -417,7 +420,7 @@
     pollEvery(s.auto_rotate && mode === 'open' ? 2000 : 4000);
     if (mode === 'message') {
       const [icon, title, text, cls] = MSG[s.view];
-      $('msg-icon').textContent = icon;
+      $('msg-icon').innerHTML = icon;
       $('msg-title').textContent = title;
       $('msg-text').textContent = text;
       document.querySelector('.msg-box').className = 'msg-box ' + cls;

@@ -362,17 +362,18 @@ export function createRunner(api) {
   castle.position.set(67, 0, 0); add(castle, 'cvat');
 
   /* ---------- nhãn HTML ---------- */
+  const ic = (name) => `<svg class="ic"><use href="#ic-${name}"/></svg>`;
   const LABELS = [
-    ['input', new T.Vector3(-48.5, 2.6, 0), '📥 Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>'],
+    ['input', new T.Vector3(-48.5, 2.6, 0), `${ic('inbox')} Ảnh Pool (S3)<small>Group Split · dHash ≤ 6</small>`],
     ['detector', new T.Vector3(-34, 4.6, 0), '① YOLO11s + Pre-NMS<small>S1 · ViT Embed (S4)</small>'],
     ['guards', new T.Vector3(-20, 7.6, 0), '② CLC (3 tham số)<small>p_tp · fallback 20/5</small>'],
     ['estimator', new T.Vector3(-11, 4.6, 0), '③ LIUS &amp; Budget<small>difficulty · r_c, b_c</small>'],
     ['conformal', new T.Vector3(-3, 4.6, 0), '④ GUIDE (d = 0.1)<small>CWIE · RCDI · RCSP</small>'],
     ['router', new T.Vector3(8.5, 9.4, 0), '⑤ Tách 2 đầu ra (S2)<small>pal_score · effort_proxy</small>', 'dark'],
-    ['full', frameAt('full', MAIN_LEN + SIGN_D.full).P.clone().add(new T.Vector3(0, 4.5, 0)), '▲ LOW<small>vẫn review · không skip</small>', 'full'],
-    ['hybrid', frameAt('hybrid', MAIN_LEN + SIGN_D.hybrid).P.clone().add(new T.Vector3(0, 4.5, 0)), '◆ MEDIUM<small>review theo quality</small>', 'hy'],
-    ['manual', frameAt('manual', MAIN_LEN + SIGN_D.manual).P.clone().add(new T.Vector3(0, 4.5, 0)), '▼ HIGH · TRAIN<small>chọn vào vòng AL</small>', 'man'],
-    ['cvat', new T.Vector3(67, 14.5, 0), '🏰 CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>'],
+    ['full', frameAt('full', MAIN_LEN + SIGN_D.full).P.clone().add(new T.Vector3(0, 4.5, 0)), 'LOW<small>vẫn review · không skip</small>', 'full'],
+    ['hybrid', frameAt('hybrid', MAIN_LEN + SIGN_D.hybrid).P.clone().add(new T.Vector3(0, 4.5, 0)), 'MEDIUM<small>review theo quality</small>', 'hy'],
+    ['manual', frameAt('manual', MAIN_LEN + SIGN_D.manual).P.clone().add(new T.Vector3(0, 4.5, 0)), 'HIGH · TRAIN<small>chọn vào vòng AL</small>', 'man'],
+    ['cvat', new T.Vector3(67, 14.5, 0), `${ic('castle')} CVAT &amp; AL<small>/m31/pal/* · 4 vòng</small>`],
   ].map(([id, v, html, cls]) => {
     const e = document.createElement('div'); e.className = 'g-label ' + (cls || ''); e.innerHTML = html; e.dataset.id = id;
     e.addEventListener('click', (ev) => { ev.stopPropagation(); api.showInfo(id); });
@@ -427,10 +428,10 @@ export function createRunner(api) {
     ];
     for (const x of BOOSTS) ev.push([xOf(x) - 0.5, () => { sfx.boost(); b.boost = 0.9; burst(x, 0.6, 0); }]);
     for (const mo of MAIN_OBS) ev.push([xOf(mo.x) - 2.2, () => { hopOver(b, mo.obs); }]);
-    if (s.route === 'full') ev.push([MAIN_LEN + 24, () => { sfx.boost(); api.showInfo('full', true); pop(frameAt('full', MAIN_LEN + 24).P.clone().add(new T.Vector3(0, 7.2, 0)), 'Review · không skip', '#bbf7d0'); api.log(`<b>#${id}</b> ▲ Nhánh LOW: không tự skip — vẫn đưa vào review (quality_score = ${s.qual}).`); b.boost = 1.2; }]);
-    if (s.route === 'hybrid') ev.push([MAIN_LEN + 33, () => { sfx.scan(true); api.showInfo('hybrid', true); b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 6.8, 0)), `Review · eFP ${s.efp}`, '#fed7aa'); api.log(`<b>#${id}</b> ◆ Nhánh MEDIUM: review ưu tiên theo quality_score = ${s.qual} &amp; effort_proxy.`); }]);
+    if (s.route === 'full') ev.push([MAIN_LEN + 24, () => { sfx.boost(); api.showInfo('full', true); pop(frameAt('full', MAIN_LEN + 24).P.clone().add(new T.Vector3(0, 7.2, 0)), 'Review · không skip', '#bbf7d0'); api.log(`<b>#${id}</b> Nhánh LOW: không tự skip — vẫn đưa vào review (quality_score = ${s.qual}).`); b.boost = 1.2; }]);
+    if (s.route === 'hybrid') ev.push([MAIN_LEN + 33, () => { sfx.scan(true); api.showInfo('hybrid', true); b.slow = 0.9; b.reviewing = 0.9; pop(revF.P.clone().add(new T.Vector3(0, 6.8, 0)), `Review · eFP ${s.efp}`, '#fed7aa'); api.log(`<b>#${id}</b> Nhánh MEDIUM: review ưu tiên theo quality_score = ${s.qual} &amp; effort_proxy.`); }]);
     if (s.route === 'manual') {
-      ev.push([MAIN_LEN + 14, () => { api.showInfo('manual', true); pop(frameAt('manual', MAIN_LEN + 14).P.clone().add(new T.Vector3(0, 7.2, 0)), 'Chọn Train (+250 AL)', '#fecaca'); api.log(`<b>#${id}</b> ▼ Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`); }]);
+      ev.push([MAIN_LEN + 14, () => { api.showInfo('manual', true); pop(frameAt('manual', MAIN_LEN + 14).P.clone().add(new T.Vector3(0, 7.2, 0)), 'Chọn Train (+250 AL)', '#fecaca'); api.log(`<b>#${id}</b> Nhánh HIGH: đưa vào tập train vòng AL kế tiếp (+250 ảnh) &amp; review kỹ trong CVAT.`); }]);
       ev.push([MAN_OBS.s - 2.2, () => { hopOver(b, MAN_OBS.obs); }]);
     }
     b.events = ev.sort((a, c) => a[0] - c[0]);
