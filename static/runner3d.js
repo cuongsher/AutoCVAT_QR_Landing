@@ -13,11 +13,12 @@ export function createRunner(api) {
   const el = document.createElement('div'); el.className = 'game3d';
   const layer = document.createElement('div'); layer.className = 'game-layer game-layer3d';
   const ref = box.querySelector(':scope > .game-layer'); box.insertBefore(el, ref); ref.after(layer);
-  const renderer = new T.WebGLRenderer({ antialias: window.innerWidth >= 768, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.15 : 1.35));
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
+  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFSoftShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
   el.appendChild(renderer.domElement);
+  const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const scene = new T.Scene();
   scene.background = new T.Color('#7dd3fc');
   scene.fog = new T.Fog('#bae6fd', 90, 210);
@@ -30,7 +31,7 @@ export function createRunner(api) {
   scene.add(new T.HemisphereLight(0xffffff, 0x5b8c3a, 1.2));
   const sun = new T.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-30, 60, 40); sun.target.position.set(10, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.set(512, 512);
+  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 60, bottom: -60, near: 1, far: 220 });
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.08;
@@ -49,8 +50,8 @@ export function createRunner(api) {
     draw(c.getContext('2d'), w, h);
     const t = new T.CanvasTexture(c);
     t.colorSpace = T.SRGBColorSpace;
-    if (!smooth) { t.magFilter = T.NearestFilter; t.minFilter = T.NearestFilter; }
-    else t.anisotropy = 4;
+    if (!smooth) { t.magFilter = T.NearestFilter; t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = maxAniso; }
+    else { t.minFilter = T.LinearMipmapLinearFilter; t.anisotropy = maxAniso; }
     if (rx) { t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(rx, ry); }
     return t;
   }

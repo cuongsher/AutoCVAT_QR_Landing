@@ -710,7 +710,7 @@ main.wrap { padding-top: 12px; }
 
 /* ---------- game 3D ---------- */
 .game3d { position: absolute; inset: 0; }
-.game3d canvas { display: block; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; }
+.game3d canvas { display: block; width: 100% !important; height: 100% !important; cursor: grab; touch-action: none; image-rendering: auto; }
 .game3d canvas:active { cursor: grabbing; }
 .game.is-3d .g-label { font-size: 11px; }
 #h-3d { background: #7c3aed; color: #fff; }
