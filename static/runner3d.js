@@ -13,8 +13,8 @@ export function createRunner(api) {
   const el = document.createElement('div'); el.className = 'game3d';
   const layer = document.createElement('div'); layer.className = 'game-layer game-layer3d';
   const ref = box.querySelector(':scope > .game-layer'); box.insertBefore(el, ref); ref.after(layer);
-  const renderer = new T.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  const renderer = new T.WebGLRenderer({ antialias: window.innerWidth >= 768, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 768 ? 1.15 : 1.35));
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = T.PCFShadowMap;
   renderer.outputColorSpace = T.SRGBColorSpace;
   el.appendChild(renderer.domElement);
@@ -30,7 +30,7 @@ export function createRunner(api) {
   scene.add(new T.HemisphereLight(0xffffff, 0x5b8c3a, 1.2));
   const sun = new T.DirectionalLight(0xffffff, 1.6);
   sun.position.set(-30, 60, 40); sun.target.position.set(10, 0, 0);
-  sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+  sun.castShadow = true; sun.shadow.mapSize.set(512, 512);
   Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 60, bottom: -60, near: 1, far: 220 });
   sun.shadow.bias = -0.0012;
   sun.shadow.normalBias = 0.08;
@@ -129,11 +129,20 @@ export function createRunner(api) {
     return out;
   }
   const RF = {}; for (const r in ROUTE) RF[r] = frames(ROUTE[r], 4);
-  function frameAt(route, s) {
+  const _fRes = { P: new T.Vector3(), T: new T.Vector3(), S: new T.Vector3(), U: new T.Vector3() };
+  function frameAtInto(route, s, out) {
     const F = RF[route], L = F[F.length - 1].d;
     const f = Math.max(0, Math.min(1, s / L)) * (F.length - 1), i = Math.floor(f), k = f - i;
     const a = F[i], b = F[Math.min(i + 1, F.length - 1)];
-    return { P: a.P.clone().lerp(b.P, k), T: a.T.clone().lerp(b.T, k).normalize(), S: a.S.clone().lerp(b.S, k).normalize(), U: a.U.clone().lerp(b.U, k).normalize() };
+    out.P.lerpVectors(a.P, b.P, k);
+    out.T.lerpVectors(a.T, b.T, k).normalize();
+    out.S.lerpVectors(a.S, b.S, k).normalize();
+    out.U.lerpVectors(a.U, b.U, k).normalize();
+    return out;
+  }
+  function frameAt(route, s) {
+    frameAtInto(route, s, _fRes);
+    return { P: _fRes.P.clone(), T: _fRes.T.clone(), S: _fRes.S.clone(), U: _fRes.U.clone() };
   }
 
   function trackTex(base, edge, lanes) {
@@ -386,22 +395,42 @@ export function createRunner(api) {
     setTimeout(() => { e.remove(); pops.splice(pops.indexOf(p), 1); }, 1600);
   }
 
-  /* ---------- nhân vật ---------- */
+  /* ---------- nhân vật (dùng chung geometry & material, không rò rỉ GPU) ---------- */
   const bots = [], fx = [];
   const blackM = lam('#111827'), whiteM = lam('#ffffff');
+  const botGeo = {
+    body: new T.BoxGeometry(1, 1, 1),
+    face: new T.PlaneGeometry(0.62, 0.62),
+    eye: new T.BoxGeometry(0.05, 0.17, 0.1),
+    ant: new T.BoxGeometry(0.08, 0.32, 0.08),
+    tip: new T.BoxGeometry(0.22, 0.16, 0.22),
+    leg: new T.BoxGeometry(0.3, 0.3, 0.22),
+    trail: new T.PlaneGeometry(2.2, 0.5),
+  };
+  const botMats = {};
+  function getBotMats(s) {
+    const k = s.film + '|' + s.color;
+    if (!botMats[k]) {
+      botMats[k] = {
+        film: lam(s.film),
+        face: lam(s.color),
+        eye: s.color === '#1e293b' ? whiteM : blackM,
+      };
+    }
+    return botMats[k];
+  }
   function makeBot(s) {
-    const g = new T.Group();
-    const body = boxG(1, 1, 1, lam(s.film)); body.position.y = 0.78; g.add(body);
-    const face = new T.Mesh(new T.PlaneGeometry(0.62, 0.62), lam(s.color)); face.rotation.y = Math.PI / 2; face.position.set(0.505, 0.78, 0); g.add(face);
-    const eyeM = s.color === '#1e293b' ? whiteM : blackM;
-    for (const z of [-0.14, 0.14]) { const e = boxG(0.05, 0.17, 0.1, eyeM); e.position.set(0.53, 0.85, z); g.add(e); }
-    const ant = boxG(0.08, 0.32, 0.08, blackM); ant.position.y = 1.44; g.add(ant);
-    const tip = boxG(0.22, 0.16, 0.22, lam(s.film)); tip.position.y = 1.65; g.add(tip);
-    const legs = [-0.22, 0.22].map((z) => { const l = boxG(0.3, 0.3, 0.22, blackM); l.position.set(0, 0.15, z); g.add(l); return l; });
-    // vệt tốc độ
-    const trail = new T.Mesh(new T.PlaneGeometry(2.2, 0.5), new T.MeshBasicMaterial({ color: s.film, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false }));
+    const g = new T.Group(), m = getBotMats(s);
+    const body = new T.Mesh(botGeo.body, m.film); body.position.y = 0.78; g.add(body);
+    const face = new T.Mesh(botGeo.face, m.face); face.rotation.y = Math.PI / 2; face.position.set(0.505, 0.78, 0); g.add(face);
+    for (const z of [-0.14, 0.14]) { const e = new T.Mesh(botGeo.eye, m.eye); e.position.set(0.53, 0.85, z); g.add(e); }
+    const ant = new T.Mesh(botGeo.ant, blackM); ant.position.y = 1.44; g.add(ant);
+    const tip = new T.Mesh(botGeo.tip, m.film); tip.position.y = 1.65; g.add(tip);
+    const legs = [-0.22, 0.22].map((z) => { const l = new T.Mesh(botGeo.leg, blackM); l.position.set(0, 0.15, z); g.add(l); return l; });
+    const trailM = new T.MeshBasicMaterial({ color: s.film, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false });
+    const trail = new T.Mesh(botGeo.trail, trailM);
     trail.position.set(-1.4, 0.78, 0); g.add(trail);
-    g.userData = { legs, trail };
+    g.userData = { legs, trail, trailM };
     add(g); return g;
   }
   const xOf = (x) => x - START.x; // khoảng cách dọc đường chính
@@ -510,7 +539,10 @@ export function createRunner(api) {
         pop(end.clone().add(new T.Vector3(-1, 3.4, 0)), res.badge, '#fde68a');
       }
     }
-    for (let i = bots.length - 1; i >= 0; i--) if (bots[i].done) { scene.remove(bots[i].mesh); if (focus === bots[i]) focus = null; bots.splice(i, 1); }
+    for (let i = bots.length - 1; i >= 0; i--) if (bots[i].done) {
+      if (bots[i].mesh.userData.trailM) bots[i].mesh.userData.trailM.dispose();
+      scene.remove(bots[i].mesh); if (focus === bots[i]) focus = null; bots.splice(i, 1);
+    }
     for (const r of rings) { if (r.hidden > 0) { r.hidden -= dt; r.m.scale.setScalar(Math.max(0.01, r.hidden > 1.2 ? 1 + (1.4 - r.hidden) * 3 : 0.01)); if (r.hidden <= 0) r.m.scale.setScalar(1); } }
     for (let i = fx.length - 1; i >= 0; i--) {
       const f = fx[i]; f.t += dt;
@@ -523,6 +555,9 @@ export function createRunner(api) {
 
   let clock = 0;
   const tmp = new T.Vector3(), q = new T.Quaternion(), mtx = new T.Matrix4();
+  const _side = new T.Vector3(), _wantPos = new T.Vector3(), _wantLook = new T.Vector3();
+  const _homePos = new T.Vector3(-64, 13, 14), _homeLook = new T.Vector3(-36, 1, 0);
+  const _botF = { P: new T.Vector3(), T: new T.Vector3(), S: new T.Vector3(), U: new T.Vector3() };
   function render(t, dt) {
     clock = t;
     for (const g of clouds) { g.position.x += dt * 1.2; if (g.position.x > 140) g.position.x = -140; }
@@ -550,30 +585,32 @@ export function createRunner(api) {
     for (const r in flags) { const f = flags[r]; f.m.position.set(67 + 1.2, groundY + 26.5 + f.up * 5.5, f.z - 1.2); f.m.rotation.y = -Math.PI / 2 + Math.sin(t * 3 + f.z) * 0.15; }
 
     for (const b of bots) {
-      const f = frameAt(b.route, b.sDist);
+      frameAtInto(b.route, b.sDist, _botF);
       const jh = b.jump ? b.jump.h * 4 * (b.jump.t / b.jump.dur) * (1 - b.jump.t / b.jump.dur) * 2 : 0;
       const sink = b.rise < 1 ? (1 - b.rise) * 2.2 : 0;
-      b.mesh.position.copy(f.P).addScaledVector(f.U, jh - sink);
-      mtx.makeBasis(f.T, f.U, f.S); b.mesh.quaternion.setFromRotationMatrix(mtx);
+      b.mesh.position.copy(_botF.P).addScaledVector(_botF.U, jh - sink);
+      mtx.makeBasis(_botF.T, _botF.U, _botF.S); b.mesh.quaternion.setFromRotationMatrix(mtx);
       const w = b.v > 1 ? Math.sin(t * (10 + b.v)) * 0.1 : 0;
       b.mesh.userData.legs[0].position.x = w; b.mesh.userData.legs[1].position.x = -w;
       b.mesh.userData.trail.material.opacity = b.v > 12 ? 0.45 : 0;
     }
 
-    // camera (góc rộng hơn để vừa bám theo vừa thấy tổng quan các trạm phía trước)
+    // camera (không cấp phát Vector3 mới mỗi frame -> hết khựng GC)
     if (view === 'chase') {
       if (!focus || focus.done) focus = bots.filter((b) => !b.done).slice(-1)[0] || null;
       if (focus) {
-        const f = frameAt(focus.route, focus.sDist);
-        const h = tmp.set(f.T.x, 0, f.T.z); if (h.length() > 0.35) lastH.copy(h.normalize());
-        const side = new T.Vector3(-lastH.z, 0, lastH.x);
-        const wantPos = f.P.clone().addScaledVector(lastH, -17.5).add(new T.Vector3(0, 10.5, 0)).addScaledVector(side, 5.8);
-        const wantLook = f.P.clone().addScaledVector(lastH, 10).add(new T.Vector3(0, 0.5, 0));
+        frameAtInto(focus.route, focus.sDist, _botF);
+        tmp.set(_botF.T.x, 0, _botF.T.z); if (tmp.lengthSq() > 0.12) lastH.copy(tmp.normalize());
+        _side.set(-lastH.z, 0, lastH.x);
+        _wantPos.copy(_botF.P).addScaledVector(lastH, -17.5).addScaledVector(_side, 5.8);
+        _wantPos.y += 10.5;
+        _wantLook.copy(_botF.P).addScaledVector(lastH, 10);
+        _wantLook.y += 0.5;
         const k = 1 - Math.exp(-dt * 3.4);
-        camPos.lerp(wantPos, k); camLook.lerp(wantLook, k);
+        camPos.lerp(_wantPos, k); camLook.lerp(_wantLook, k);
       } else {
         const k = 1 - Math.exp(-dt * 2.5);
-        camPos.lerp(new T.Vector3(-64, 13, 14), k); camLook.lerp(new T.Vector3(-36, 1, 0), k);
+        camPos.lerp(_homePos, k); camLook.lerp(_homeLook, k);
       }
       camera.position.copy(camPos); camera.lookAt(camLook);
     } else controls.update();
@@ -587,25 +624,27 @@ export function createRunner(api) {
       if (!L.unlocked && botPos && botPos.distanceTo(L.v) <= trig) L.unlocked = true;
       if (L.unlocked && L.rev < 1) L.rev = Math.min(1, L.rev + dt * 2.6);
       const r = view === 'overview' ? 1 : L.rev;
-      if (r <= 0.001) { L.e.style.display = 'none'; continue; }
-      // ease-out-back nhẹ cho hiệu ứng trồi lên tự nhiên
+      if (r <= 0.001) { if (L._vis !== false) { L.e.style.display = 'none'; L._vis = false; } continue; }
       const c1 = 1.4, c3 = c1 + 1;
       const ease = r >= 1 ? 1 : 1 + c3 * Math.pow(r - 1, 3) + c1 * Math.pow(r - 1, 2);
       const sc = 0.68 + 0.32 * ease;
       const liftY = (1 - Math.min(1, ease)) * 20;
-      place(L.e, L.v, view === 'chase' ? 68 : 400, sc, Math.min(1, r * 1.4), liftY);
+      place(L, L.v, view === 'chase' ? 68 : 400, sc, Math.min(1, r * 1.4), liftY);
     }
-    for (const p of pops) place(p.e, p.v, 400, 1, 1, 0);
+    for (const p of pops) place(p, p.v, 400, 1, 1, 0);
   }
-  function place(e, v, maxD, sc = 1, op = 1, liftY = 0) {
+  function place(obj, v, maxD, sc = 1, op = 1, liftY = 0) {
+    const e = obj.e;
     tmp.copy(v).project(camera);
     const d = camera.position.distanceTo(v);
-    if (tmp.z > 1 || d > maxD) { e.style.display = 'none'; return; }
-    e.style.display = '';
-    const px = ((tmp.x + 1) * 0.5 * cssW).toFixed(1), py = ((1 - tmp.y) * 0.5 * cssH + liftY).toFixed(1);
-    e.style.transform = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)` + (sc !== 1 ? ` scale(${sc.toFixed(3)})` : '');
-    e.style.opacity = op < 1 ? op.toFixed(2) : '';
-    e.style.zIndex = '';
+    if (tmp.z > 1 || d > maxD) { if (obj._vis !== false) { e.style.display = 'none'; obj._vis = false; } return; }
+    if (obj._vis !== true) { e.style.display = ''; obj._vis = true; }
+    const px = Math.round((tmp.x + 1) * 0.5 * cssW * 2) / 2;
+    const py = Math.round(((1 - tmp.y) * 0.5 * cssH + liftY) * 2) / 2;
+    const tr = `translate3d(${px}px, ${py}px, 0) translate(-50%, -100%)` + (sc < 0.999 ? ` scale(${sc.toFixed(3)})` : '');
+    if (obj._tr !== tr) { e.style.transform = tr; obj._tr = tr; }
+    const opStr = op < 0.99 ? op.toFixed(2) : '';
+    if (obj._op !== opStr) { e.style.opacity = opStr; obj._op = opStr; }
   }
 
   // bấm chọn trạm (không tính kéo xoay)

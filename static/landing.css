@@ -560,7 +560,7 @@ main.wrap { padding-top: 12px; }
 
 /* ---------- game (đi cảnh pixel) ---------- */
 .game {
-  position: relative; height: clamp(380px, 33vw, 520px); overflow: hidden;
+  position: relative; height: clamp(380px, 33vw, 520px); overflow: hidden; contain: layout style paint;
   border: 3px solid var(--ink); border-radius: 4px; box-shadow: 6px 6px 0 var(--ink);
   background: #6d8eff; touch-action: pan-y;
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;

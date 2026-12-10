@@ -552,7 +552,7 @@
       layer.appendChild(el); setTimeout(() => el.remove(), 1600);
     }
     function log(html) { $('h-log').innerHTML = html; }
-    function bumpStat(id, v) { const b = $(id); b.textContent = v; b.classList.remove('bump'); void b.offsetWidth; b.classList.add('bump'); }
+    function bumpStat(id, v) { const b = $(id); b.textContent = v; }
 
     function spawn(key, focus) {
       if (mode3d && three) { three.spawn(key, focus); return; }
@@ -763,7 +763,7 @@
         if (loading3d) return;
         loading3d = true; $('h-3d').innerHTML = `${ic('clock')} Đang tải 3D…`;
         try {
-          const mod = await import('/static/runner3d.js?v=17');
+          const mod = await import('/static/runner3d.js?v=18');
           three = mod.createRunner({ box, SCEN, Q, ROUTE_NAME, showInfo, log, onSpawn, onFinish: finish, sfx });
         } catch (err) {
           console.error(err); loading3d = false; $('h-3d').innerHTML = `${ic('cube')} Xem 3D`;
